@@ -394,4 +394,62 @@ class AdminControllerTest {
                 .andExpect(flash().attributeCount(1));
         verify(notifications, never()).notifyRouted(any(), any());
     }
+
+    // Final decision (#67)
+
+    @Test
+    void theAssessmentsAreCountedAndTheAdminIsWarnedAboutPendingOnes() throws Exception {
+        Application application = submittedApplication();
+        application.startReview();
+        Evaluation alice = new Evaluation(application, professor(7L, "Alice Chen"), NOV_7);
+        alice.submitAssessment(Recommendation.RECOMMEND_WITH_FUNDING, "Strong candidate.", NOV_7.plusDays(2));
+        Evaluation brian = new Evaluation(application, professor(8L, "Brian Okonkwo"), NOV_7);
+        when(service.findSubmittedApplication(5L)).thenReturn(Optional.of(application));
+        when(service.evaluationsFor(5L)).thenReturn(List.of(alice, brian));
+
+        mockMvc.perform(get("/admin/applications/5"))
+                .andExpect(content().string(containsString("2026-11-09 12:00")))
+                .andExpect(content().string(containsString("Recommend, and yes to funding: 1")))
+                .andExpect(content().string(containsString("Recommend, but no funding: 0")))
+                .andExpect(content().string(containsString("Pending: 1")))
+                .andExpect(content().string(containsString("1 assessment(s) are still pending.")))
+                .andExpect(content().string(containsString("action=\"/admin/applications/5/decision\"")))
+                .andExpect(content().string(containsString("value=\"ADMITTED\"")))
+                .andExpect(content().string(containsString("value=\"REJECTED\"")));
+    }
+
+    @Test
+    void aDecidedApplicationShowsTheDecisionInTheListAndOffersNoMoreActions() throws Exception {
+        Application application = submittedApplication();
+        application.startReview();
+        application.decide(ApplicationStatus.ADMITTED, NOV_7.plusDays(10));
+        when(service.findSubmittedApplication(5L)).thenReturn(Optional.of(application));
+        when(service.submittedApplications(null, null, null, null, null)).thenReturn(List.of(application));
+
+        mockMvc.perform(get("/admin/applications/5"))
+                .andExpect(content().string(containsString("decided 2026-11-17 12:00")))
+                .andExpect(content().string(not(containsString("/decision\""))))
+                .andExpect(content().string(not(containsString("/route\""))));
+        mockMvc.perform(get("/admin/applications"))
+                .andExpect(content().string(containsString("ADMITTED")))
+                .andExpect(content().string(containsString("2026-11-17")));
+    }
+
+    @Test
+    void decidingRedirectsWithAConfirmation() throws Exception {
+        mockMvc.perform(post("/admin/applications/5/decision").with(csrf()).param("decision", "ADMITTED"))
+                .andExpect(redirectedUrl("/admin/applications/5"))
+                .andExpect(flash().attribute("message", "The application was admitted."));
+        verify(service).decide(eq(5L), eq(ApplicationStatus.ADMITTED), any());
+    }
+
+    @Test
+    void aDecisionErrorIsShownOnTheDetailPage() throws Exception {
+        doThrow(new IllegalStateException("Only an application under review can be admitted or rejected"))
+                .when(service).decide(eq(5L), eq(ApplicationStatus.REJECTED), any());
+
+        mockMvc.perform(post("/admin/applications/5/decision").with(csrf()).param("decision", "REJECTED"))
+                .andExpect(redirectedUrl("/admin/applications/5"))
+                .andExpect(flash().attribute("error", "Only an application under review can be admitted or rejected"));
+    }
 }
