@@ -126,6 +126,12 @@ public class AdminApplicationService {
         submittedApplication(applicationId).screenOut();
     }
 
+    /** The admin admits or rejects an application under review. */
+    @Transactional
+    public void decide(Long applicationId, ApplicationStatus decision, LocalDateTime now) {
+        submittedApplication(applicationId).decide(decision, now);
+    }
+
     private Application submittedApplication(Long id) {
         return findSubmittedApplication(id)
                 .orElseThrow(() -> new IllegalArgumentException("Unknown application"));

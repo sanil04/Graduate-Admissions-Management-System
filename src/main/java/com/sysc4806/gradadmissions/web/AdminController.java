@@ -3,7 +3,9 @@ package com.sysc4806.gradadmissions.web;
 import java.time.LocalDateTime;
 import java.time.LocalDate;
 import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -23,10 +25,11 @@ import com.sysc4806.gradadmissions.model.Application;
 import com.sysc4806.gradadmissions.model.ApplicationStatus;
 import com.sysc4806.gradadmissions.model.Evaluation;
 import com.sysc4806.gradadmissions.model.Professor;
+import com.sysc4806.gradadmissions.model.Recommendation;
 import com.sysc4806.gradadmissions.service.AdminApplicationService;
 import com.sysc4806.gradadmissions.service.NotificationService;
 
-/** The admin's view of submitted applications: list, detail, routing to professors and screening out. */
+/** The admin's view of submitted applications: list, detail, routing, screening out and the final decision. */
 @Controller
 @RequestMapping("/admin/applications")
 public class AdminController {
@@ -83,6 +86,12 @@ public class AdminController {
                 .filter(professor -> !routedIds.contains(professor.getId()))
                 .toList());
         model.addAttribute("preferredIds", preferredIds);
+        Map<Recommendation, Long> counts = new EnumMap<>(Recommendation.class);
+        for (Recommendation recommendation : Recommendation.values()) counts.put(recommendation, 0L);
+        evaluations.stream().filter(Evaluation::isSubmitted)
+                .forEach(evaluation -> counts.merge(evaluation.getRecommendation(), 1L, Long::sum));
+        model.addAttribute("recommendationCounts", counts);
+        model.addAttribute("pendingCount", evaluations.stream().filter(evaluation -> !evaluation.isSubmitted()).count());
         return "admin/application";
     }
 
@@ -115,6 +124,17 @@ public class AdminController {
         try {
             service.screenOut(id);
             redirect.addFlashAttribute("message", "The application was screened out.");
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            redirect.addFlashAttribute("error", e.getMessage());
+        }
+        return "redirect:/admin/applications/" + id;
+    }
+
+    @PostMapping("/{id}/decision")
+    public String decide(@PathVariable Long id, @RequestParam ApplicationStatus decision, RedirectAttributes redirect) {
+        try {
+            service.decide(id, decision, LocalDateTime.now());
+            redirect.addFlashAttribute("message", "The application was " + decision.name().toLowerCase() + ".");
         } catch (IllegalArgumentException | IllegalStateException e) {
             redirect.addFlashAttribute("error", e.getMessage());
         }

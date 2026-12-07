@@ -271,4 +271,24 @@ class AdminApplicationServiceTest {
         assertThat(service.allProfessors()).extracting(User::getName)
                 .containsExactly("Alice Chen", "Brian Okonkwo", "Zoe Adams");
     }
+
+    @Test
+    void theAdminRejectsAnApplicationUnderReview() {
+        Long id = application("Ada", NOV_7).getId();
+        service.route(id, List.of(alice.getId()), ROUTED);
+
+        service.decide(id, ApplicationStatus.REJECTED, ROUTED.plusDays(3));
+
+        assertThat(reload(id).getStatus()).isEqualTo(ApplicationStatus.REJECTED);
+        assertThat(reload(id).getDecidedAt()).isEqualTo(ROUTED.plusDays(3));
+    }
+
+    @Test
+    void anApplicationThatWasNotRoutedCannotBeDecided() {
+        Long id = application("Ada", NOV_7).getId();
+
+        assertThatThrownBy(() -> service.decide(id, ApplicationStatus.ADMITTED, ROUTED))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(reload(id).getStatus()).isEqualTo(ApplicationStatus.SUBMITTED);
+    }
 }

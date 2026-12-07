@@ -63,6 +63,8 @@ public class Application {
 
 	private LocalDateTime submittedAt;
 
+	private LocalDateTime decidedAt;
+
 	public Application(Applicant applicant, AdmissionCycle cycle, PersonalInfo personalInfo) {
 		this.applicant = applicant;
 		this.cycle = cycle;
@@ -133,5 +135,22 @@ public class Application {
 			throw new IllegalStateException("Only a submitted application that hasn't been routed can be screened out");
 		}
 		status = ApplicationStatus.SCREENED_OUT;
+	}
+
+	/** Whether the admin can make the final decision. */
+	public boolean isDecidable() {
+		return status == ApplicationStatus.UNDER_REVIEW;
+	}
+
+	/** The admin's final decision: {@code ADMITTED} or {@code REJECTED}. */
+	public void decide(ApplicationStatus decision, LocalDateTime now) {
+		if (decision != ApplicationStatus.ADMITTED && decision != ApplicationStatus.REJECTED) {
+			throw new IllegalArgumentException("The decision must be ADMITTED or REJECTED");
+		}
+		if (!isDecidable()) {
+			throw new IllegalStateException("Only an application under review can be admitted or rejected");
+		}
+		status = decision;
+		decidedAt = now;
 	}
 }

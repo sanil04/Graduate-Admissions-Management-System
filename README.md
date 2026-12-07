@@ -201,10 +201,12 @@ classDiagram
         Long id
         ApplicationStatus status
         LocalDateTime submittedAt
+        LocalDateTime decidedAt
         addPreferredProfessor(Professor)
         submit(LocalDateTime)
         startReview()
         screenOut()
+        decide(ApplicationStatus, LocalDateTime)
         isDocumentsEditable() boolean
     }
 
@@ -305,7 +307,7 @@ stateDiagram-v2
     UNDER_REVIEW --> REJECTED : admin decides
 ```
 
-The admin sets `UNDER_REVIEW` and `SCREENED_OUT` from the application's detail page (#39). `ADMITTED` and `REJECTED` are in the enum, but the final decision comes in Sprint 3. When the admin routes an application to a professor, an `Evaluation` row is created. Its `recommendation` stays empty until the professor submits an assessment, and a professor's assessment never changes the application's status.
+The admin sets `UNDER_REVIEW` and `SCREENED_OUT` from the application's detail page (#39). Once professors have assessed it, the admin admits or rejects an application under review, which sets `decided_at` (#67). When the admin routes an application to a professor, an `Evaluation` row is created. Its `recommendation` stays empty until the professor submits an assessment, and a professor's assessment never changes the application's status.
 
 ### ORM patterns
 
@@ -370,6 +372,7 @@ erDiagram
         varchar citizenship
         varchar status
         timestamp submitted_at
+        timestamp decided_at "NULL until admitted or rejected"
     }
     application_preferred_professors {
         bigint application_id PK,FK
