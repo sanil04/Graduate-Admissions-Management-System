@@ -221,7 +221,7 @@ class ProfessorApplicationServiceTest {
     }
 
     @Test
-    void submitAssessmentReportsAConcurrentSubmitAsAlreadySubmitted() {
+    void aStaleEvaluationCannotOverwriteASubmittedAssessment() {
         Application application = submittedApplication("Ada");
         Evaluation evaluation = route(application, alice, NOV_20);
         em.flush();

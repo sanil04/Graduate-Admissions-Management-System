@@ -58,11 +58,27 @@ public class ProfessorService {
         }
     }
 
-    /** Creates a professor with a temporary password so they can log in. */
+    /** Message shown when the email already belongs to another account. */
+    public static final String EMAIL_TAKEN_MESSAGE = "That email address belongs to another account";
+
+    /** Thrown when the email already belongs to another account of any role, ignoring case. */
+    public static class EmailTakenException extends IllegalArgumentException {
+        public EmailTakenException() {
+            super(EMAIL_TAKEN_MESSAGE);
+        }
+    }
+
+    /**
+     * Creates a professor with a temporary password so they can log in. The email is stored trimmed
+     * and in lower case, as for registration.
+     *
+     * @throws EmailTakenException if any account already uses the email, ignoring case
+     */
     @Transactional
     public Professor create(AdminProfessorFormDto form) {
-        if (users.findByEmail(form.getEmail()).isPresent()) {
-            throw new IllegalArgumentException("That email address belongs to another account");
+        String email = RegistrationService.normalizeEmail(form.getEmail());
+        if (users.existsByEmailIgnoreCase(email)) {
+            throw new EmailTakenException();
         }
         if (form.getResearchFieldIds() == null || form.getResearchFieldIds().isEmpty()) {
             throw new NoResearchFieldsException();
@@ -71,7 +87,7 @@ public class ProfessorService {
         if (selected.isEmpty()) {
             throw new NoResearchFieldsException();
         }
-        Professor professor = new Professor(form.getName(), form.getEmail());
+        Professor professor = new Professor(form.getName(), email);
         professor.setPasswordHash(passwordEncoder.encode(form.getTemporaryPassword()));
         professor.getResearchFields().addAll(selected);
         return professors.save(professor);
@@ -81,7 +97,8 @@ public class ProfessorService {
      * Replaces the professor's name, email and research fields with the form's values.
      *
      * @throws NoResearchFieldsException if no (existing) research field is selected
-     * @throws IllegalArgumentException if the professor is unknown or the email belongs to another account
+     * @throws EmailTakenException if the email belongs to another account, ignoring case
+     * @throws IllegalArgumentException if the professor is unknown
      */
     @Transactional
     public Professor update(Long id, ProfessorFormDto form) {
@@ -90,16 +107,17 @@ public class ProfessorService {
         if (form.getResearchFieldIds() == null || form.getResearchFieldIds().isEmpty()) {
             throw new NoResearchFieldsException();
         }
-        // Emails are unique across all roles.
-        if (users.findByEmail(form.getEmail()).filter(user -> !user.getId().equals(id)).isPresent()) {
-            throw new IllegalArgumentException("That email address belongs to another account");
+        // Emails are unique across all roles, ignoring case.
+        String email = RegistrationService.normalizeEmail(form.getEmail());
+        if (users.findByEmailIgnoreCase(email).filter(user -> !user.getId().equals(id)).isPresent()) {
+            throw new EmailTakenException();
         }
         List<ResearchField> selected = fields.findAllById(form.getResearchFieldIds());
         if (selected.isEmpty()) {
             throw new NoResearchFieldsException();
         }
         professor.setName(form.getName());
-        professor.setEmail(form.getEmail());
+        professor.setEmail(email);
         professor.getResearchFields().clear();
         professor.getResearchFields().addAll(selected);
         return professors.save(professor);
