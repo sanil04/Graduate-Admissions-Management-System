@@ -88,7 +88,7 @@ class AdminProfessorControllerTest {
 	void duplicateEmailIsShownOnTheForm() throws Exception {
 		when(service.researchFields()).thenReturn(List.of());
 		when(service.create(any(AdminProfessorFormDto.class)))
-				.thenThrow(new IllegalArgumentException("That email address belongs to another account"));
+				.thenThrow(new ProfessorService.EmailTakenException());
 
 		mockMvc.perform(post("/admin/professors/new").with(csrf())
 						.param("name", "Dr. New")
