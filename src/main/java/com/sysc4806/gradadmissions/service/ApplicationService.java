@@ -57,11 +57,22 @@ public class ApplicationService {
         return applications.findById(id);
     }
 
-    /** Saves a draft application for the active cycle; field and professors are optional. */
+    /** The active admission cycle, if any; /apply shows its application deadline. */
+    @Transactional(readOnly = true)
+    public Optional<AdmissionCycle> activeCycle() {
+        return cycles.findByActiveTrue();
+    }
+
+    /**
+     * Saves a draft application for the active cycle; field and professors are optional. Like
+     * submitting, it is rejected once the application deadline has passed at {@code now}.
+     */
     @Transactional
     public Application saveDraft(Applicant applicant, PersonalInfo personalInfo, Long fieldId,
-                                 List<Long> professorIds) {
-        Application application = editableDraft(applicant, activeCycle(), personalInfo);
+                                 List<Long> professorIds, LocalDateTime now) {
+        AdmissionCycle cycle = requireActiveCycle();
+        Application application = editableDraft(applicant, cycle, personalInfo);
+        cycle.requireApplicationOpen(now.toLocalDate());
         ResearchField field = null;
         if (fieldId != null) {
             field = researchField(fieldId);
@@ -72,11 +83,14 @@ public class ApplicationService {
         return applications.save(application);
     }
 
-    /** Creates the application in the active cycle (or completes the draft) and submits it at {@code now}. */
+    /**
+     * Creates the application in the active cycle (or completes the draft) and submits it at
+     * {@code now}; {@link Application#submit} rejects it once the application deadline has passed.
+     */
     @Transactional
     public Application submit(Applicant applicant, PersonalInfo personalInfo, Long fieldId,
                               List<Long> professorIds, LocalDateTime now) {
-        AdmissionCycle cycle = activeCycle();
+        AdmissionCycle cycle = requireActiveCycle();
         ResearchField field = researchField(fieldId);
         Application application = editableDraft(applicant, cycle, personalInfo);
         choose(application, field, professorIds);
@@ -84,8 +98,8 @@ public class ApplicationService {
         return applications.save(application);
     }
 
-    private AdmissionCycle activeCycle() {
-        return cycles.findByActiveTrue()
+    private AdmissionCycle requireActiveCycle() {
+        return activeCycle()
                 .orElseThrow(() -> new IllegalStateException("Applications are not open right now"));
     }
 

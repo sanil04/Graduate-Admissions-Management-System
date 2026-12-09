@@ -121,23 +121,31 @@ public class AdminController {
 
     @PostMapping("/{id}/screen-out")
     public String screenOut(@PathVariable Long id, RedirectAttributes redirect) {
+        Application application;
         try {
-            service.screenOut(id);
-            redirect.addFlashAttribute("message", "The application was screened out.");
+            application = service.screenOut(id);
         } catch (IllegalArgumentException | IllegalStateException e) {
             redirect.addFlashAttribute("error", e.getMessage());
+            return "redirect:/admin/applications/" + id;
         }
+        // The decision is saved before the applicant is emailed, so a failed email never undoes it.
+        NotificationService.Result email = notifications.notifyDecision(application, LocalDateTime.now());
+        redirect.addFlashAttribute("message", "The application was screened out. " + describe(email));
         return "redirect:/admin/applications/" + id;
     }
 
     @PostMapping("/{id}/decision")
     public String decide(@PathVariable Long id, @RequestParam ApplicationStatus decision, RedirectAttributes redirect) {
+        Application application;
         try {
-            service.decide(id, decision, LocalDateTime.now());
-            redirect.addFlashAttribute("message", "The application was " + decision.name().toLowerCase() + ".");
+            application = service.decide(id, decision, LocalDateTime.now());
         } catch (IllegalArgumentException | IllegalStateException e) {
             redirect.addFlashAttribute("error", e.getMessage());
+            return "redirect:/admin/applications/" + id;
         }
+        NotificationService.Result email = notifications.notifyDecision(application, LocalDateTime.now());
+        redirect.addFlashAttribute("message",
+                "The application was " + decision.name().toLowerCase() + ". " + describe(email));
         return "redirect:/admin/applications/" + id;
     }
 }

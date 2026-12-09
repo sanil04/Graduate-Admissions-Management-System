@@ -6,7 +6,8 @@
 <main class="container">
     <h1 th:text="${app.personalInfo.firstName} + ' ' + ${app.personalInfo.lastName}">Ada Lovelace</h1>
     <p class="lead">Status: <span class="status" th:text="${app.status}">SUBMITTED</span>
-        <span class="muted" th:if="${app.decidedAt}" th:text="'decided ' + ${#temporals.format(app.decidedAt, 'yyyy-MM-dd HH:mm')}">decided 2026-12-07 10:00</span></p>
+        <span class="muted" th:if="${app.decidedAt}" th:text="'decided ' + ${#temporals.format(app.decidedAt, 'yyyy-MM-dd HH:mm')}">decided 2026-12-07 10:00</span>
+        <span class="muted" th:if="${app.decided}" th:text="${app.decisionNotifiedAt != null} ? '· applicant emailed ' + ${#temporals.format(app.decisionNotifiedAt, 'yyyy-MM-dd HH:mm')} : '· applicant not emailed'">· applicant emailed 2026-12-07 10:00</span></p>
     <p class="notice notice-success" role="status" th:if="${message}" th:text="${message}">Routed to Alice Chen.</p>
     <p class="notice notice-error" role="alert" th:if="${error}" th:text="${error}">Choose at least one professor</p>
 

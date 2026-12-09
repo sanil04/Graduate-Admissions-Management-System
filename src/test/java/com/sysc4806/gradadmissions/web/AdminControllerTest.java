@@ -117,7 +117,7 @@ class AdminControllerTest {
         when(service.submittedApplications(null, null, null, NOV_7.toLocalDate(), NOV_7.minusDays(1).toLocalDate()))
                 .thenThrow(new IllegalArgumentException("The start date must be on or before the end date"));
         mockMvc.perform(get("/admin/applications").param("submittedFrom", "2026-11-07")
-                        .param("submittedTo", "2026-11-06")).andExpect(status().isBadRequest());
+                .param("submittedTo", "2026-11-06")).andExpect(status().isBadRequest());
         mockMvc.perform(get("/admin/applications").param("status", "UNKNOWN")).andExpect(status().isBadRequest());
     }
 
@@ -293,11 +293,17 @@ class AdminControllerTest {
     }
 
     @Test
-    void screeningOutRedirectsWithAConfirmation() throws Exception {
+    void screeningOutEmailsTheApplicantAndRedirectsWithAConfirmation() throws Exception {
+        Application application = submittedApplication();
+        when(service.screenOut(5L)).thenReturn(application);
+        when(notifications.notifyDecision(eq(application), any())).thenReturn(new NotificationService.Result(1, 0, 0, true));
+
         mockMvc.perform(post("/admin/applications/5/screen-out").with(csrf()))
                 .andExpect(redirectedUrl("/admin/applications/5"))
-                .andExpect(flash().attribute("message", "The application was screened out."));
+                .andExpect(flash().attribute("message",
+                        "The application was screened out. Emails: 1 sent, 0 failed, 0 skipped."));
         verify(service).screenOut(5L);
+        verify(notifications).notifyDecision(eq(application), any());
     }
 
     @Test
@@ -309,6 +315,7 @@ class AdminControllerTest {
                 .andExpect(redirectedUrl("/admin/applications/5"))
                 .andExpect(flash().attribute("error",
                         "Only a submitted application that hasn't been routed can be screened out"));
+        verify(notifications, never()).notifyDecision(any(), any());
     }
 
     @Test
@@ -366,11 +373,31 @@ class AdminControllerTest {
     }
 
     @Test
-    void decidingRedirectsWithAConfirmation() throws Exception {
+    void decidingEmailsTheApplicantAndRedirectsWithAConfirmation() throws Exception {
+        Application application = submittedApplication();
+        when(service.decide(eq(5L), eq(ApplicationStatus.ADMITTED), any())).thenReturn(application);
+        when(notifications.notifyDecision(eq(application), any())).thenReturn(new NotificationService.Result(0, 0, 0, false));
+
         mockMvc.perform(post("/admin/applications/5/decision").with(csrf()).param("decision", "ADMITTED"))
                 .andExpect(redirectedUrl("/admin/applications/5"))
-                .andExpect(flash().attribute("message", "The application was admitted."));
+                .andExpect(flash().attribute("message",
+                        "The application was admitted. No mail server is configured, so no email was sent."));
         verify(service).decide(eq(5L), eq(ApplicationStatus.ADMITTED), any());
+        verify(notifications).notifyDecision(eq(application), any());
+    }
+
+    @Test
+    void theDetailPageShowsWhetherTheApplicantWasEmailedTheDecision() throws Exception {
+        Application application = submittedApplication();
+        application.screenOut();
+        when(service.findSubmittedApplication(5L)).thenReturn(Optional.of(application));
+
+        mockMvc.perform(get("/admin/applications/5"))
+                .andExpect(content().string(containsString("applicant not emailed")));
+
+        application.markDecisionNotified(NOV_7.plusDays(3));
+        mockMvc.perform(get("/admin/applications/5"))
+                .andExpect(content().string(containsString("applicant emailed 2026-11-10 12:00")));
     }
 
     @Test
@@ -381,5 +408,18 @@ class AdminControllerTest {
         mockMvc.perform(post("/admin/applications/5/decision").with(csrf()).param("decision", "REJECTED"))
                 .andExpect(redirectedUrl("/admin/applications/5"))
                 .andExpect(flash().attribute("error", "Only an application under review can be admitted or rejected"));
+        verify(notifications, never()).notifyDecision(any(), any());
+    }
+
+    @Test
+    void routingAfterTheEvaluationDeadlineShowsTheErrorAndEmailsNobody() throws Exception {
+        when(service.route(eq(5L), any(), any()))
+                .thenThrow(new IllegalStateException("The evaluation deadline has passed"));
+
+        mockMvc.perform(post("/admin/applications/5/route").with(csrf()).param("professorIds", "7"))
+                .andExpect(redirectedUrl("/admin/applications/5"))
+                .andExpect(flash().attribute("error", "The evaluation deadline has passed"))
+                .andExpect(flash().attributeCount(1));
+        verify(notifications, never()).notifyRouted(any(), any());
     }
 }

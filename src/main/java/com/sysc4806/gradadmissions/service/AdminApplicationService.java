@@ -97,13 +97,15 @@ public class AdminApplicationService {
     /**
      * Routes a submitted application to professors: one pending {@link Evaluation} per professor,
      * and the application goes UNDER_REVIEW. While it is under review, it can be routed to more
-     * professors, but never to the same professor twice.
+     * professors, but never to the same professor twice. Routing is allowed throughout the cycle's
+     * evaluation deadline date, and rejected after it.
      *
      * @return the evaluations created, one per professor
      */
     @Transactional
     public List<Evaluation> route(Long applicationId, List<Long> professorIds, LocalDateTime now) {
         Application application = submittedApplication(applicationId);
+        application.getCycle().requireEvaluationOpen(now.toLocalDate());
         if (professorIds == null || professorIds.isEmpty()) {
             throw new IllegalArgumentException("Choose at least one professor");
         }
@@ -120,16 +122,20 @@ public class AdminApplicationService {
         return evaluations.saveAll(created);
     }
 
-    /** Screens out a submitted application that hasn't been routed to any professor. */
+    /** Screens out a submitted application that hasn't been routed to any professor, and returns it. */
     @Transactional
-    public void screenOut(Long applicationId) {
-        submittedApplication(applicationId).screenOut();
+    public Application screenOut(Long applicationId) {
+        Application application = submittedApplication(applicationId);
+        application.screenOut();
+        return application;
     }
 
-    /** The admin admits or rejects an application under review. */
+    /** The admin admits or rejects an application under review, and returns it. */
     @Transactional
-    public void decide(Long applicationId, ApplicationStatus decision, LocalDateTime now) {
-        submittedApplication(applicationId).decide(decision, now);
+    public Application decide(Long applicationId, ApplicationStatus decision, LocalDateTime now) {
+        Application application = submittedApplication(applicationId);
+        application.decide(decision, now);
+        return application;
     }
 
     private Application submittedApplication(Long id) {
