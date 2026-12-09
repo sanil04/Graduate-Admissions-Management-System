@@ -23,6 +23,9 @@ import com.sysc4806.gradadmissions.model.ApplicationStatus;
 public interface ApplicationRepository extends JpaRepository<Application, Long>, JpaSpecificationExecutor<Application> {
 
 	List<Application> findByStatusOrderBySubmittedAtAsc(ApplicationStatus status);
+
+	/** Applicant status page: field, preferred professors and documents in one query. */
+	@EntityGraph(attributePaths = {"desiredField", "preferredProfessors", "documents"})
 	Optional<Application> findByApplicantIdAndCycleId(Long applicantId, Long cycleId);
 
 
