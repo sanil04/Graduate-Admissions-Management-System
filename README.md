@@ -432,6 +432,7 @@ After the admin routes an application, `NotificationService` emails each profess
 - Emails go out after the routing or decision commits and failures are never thrown, so routing and decisions always stand. Unsent emails leave `notified_at` / `decision_notified_at` empty ("Not sent" / "applicant not emailed" on the admin page). SMTP timeouts are 3 s.
 - The breaker state is shown on **Admin → Applications**. We use Resilience4j's core library because Hystrix is in maintenance mode and doesn't support Spring Boot 3+.
 - With no `SPRING_MAIL_HOST` set, emails are only logged. Pointing it at a server that doesn't answer is an easy way to demo the breaker opening.
+- In production (#80), emails are sent through a project-only Gmail account over SMTP (`smtp.gmail.com:587`, STARTTLS) with a Gmail app password. The settings are App Service app settings, listed at the top of [`application-prod.properties`](src/main/resources/application-prod.properties); the credentials are never committed. Gmail allows about 500 emails a day.
 
 ## Application document uploads
 
