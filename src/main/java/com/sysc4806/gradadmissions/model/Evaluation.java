@@ -73,6 +73,12 @@ public class Evaluation {
 		return recommendation != null;
 	}
 
+	/** Whether the professor can still submit: not yet submitted, and the admin hasn't decided. */
+	public boolean isAssessable() {
+		ApplicationStatus status = application.getStatus();
+		return !isSubmitted() && status != ApplicationStatus.ADMITTED && status != ApplicationStatus.REJECTED;
+	}
+
 	public void markNotified(LocalDateTime now) {
 		this.notifiedAt = now;
 	}
@@ -83,12 +89,15 @@ public class Evaluation {
 	}
 
 	/**
-	 * Records the professor's assessment. It can be submitted only once, and not after the cycle's
-	 * evaluation deadline (it is allowed throughout the deadline's date).
+	 * Records the professor's assessment. It can be submitted only once, before the decision, and not
+	 * after the cycle's evaluation deadline (it is allowed throughout the deadline's date).
 	 */
 	public void submitAssessment(Recommendation recommendation, String comments, LocalDateTime now) {
 		if (isSubmitted()) {
 			throw new IllegalStateException("This assessment has already been submitted");
+		}
+		if (!isAssessable()) {
+			throw new IllegalStateException("This application has already been decided");
 		}
 		application.getCycle().requireEvaluationOpen(now.toLocalDate());
 		if (recommendation == null) {
