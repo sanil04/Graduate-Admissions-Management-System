@@ -199,7 +199,11 @@ class ApplicationServiceTest {
 
         assertThatThrownBy(() -> service.submit(ada, info, ml.getId(), List.of(alice.getId()), NOW))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("already submitted");
+                .hasMessage("You already submitted an application for this admission cycle");
+        // Saving a draft over the submitted application gives the same message.
+        assertThatThrownBy(() -> service.saveDraft(ada, info, ml.getId(), List.of(alice.getId())))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("You already submitted an application for this admission cycle");
     }
 
     @Test
