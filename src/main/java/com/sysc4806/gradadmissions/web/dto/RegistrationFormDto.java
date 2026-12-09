@@ -14,8 +14,8 @@ public class RegistrationFormDto {
 
     public static final int MIN_PASSWORD_LENGTH = 8;
 
-    /** BCrypt only uses the first 72 bytes of a password. */
-    public static final int MAX_PASSWORD_LENGTH = 72;
+    /** BCrypt's limit is 72 bytes, not characters: see {@link MaxUtf8Bytes}. */
+    public static final int MAX_PASSWORD_BYTES = MaxUtf8Bytes.BCRYPT_MAX_BYTES;
 
     @NotBlank(message = "First name cannot be blank")
     private String firstName;
@@ -28,8 +28,8 @@ public class RegistrationFormDto {
     private String email;
 
     @NotNull(message = "Password cannot be blank")
-    @Size(min = MIN_PASSWORD_LENGTH, max = MAX_PASSWORD_LENGTH,
-            message = "Password must be between 8 and 72 characters")
+    @Size(min = MIN_PASSWORD_LENGTH, message = "Password must be at least 8 characters")
+    @MaxUtf8Bytes(MAX_PASSWORD_BYTES)
     private String password;
 
     private String confirmPassword;

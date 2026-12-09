@@ -167,7 +167,7 @@ class ProfessorControllerTest {
     @Test
     void anEmailUsedByAnotherAccountIsShownOnTheForm() throws Exception {
         when(service.update(eq(1L), any()))
-                .thenThrow(new IllegalArgumentException("That email address belongs to another account"));
+                .thenThrow(new ProfessorService.EmailTakenException());
 
         mockMvc.perform(post("/professor/1/edit").with(csrf()).param("name", "Alan Turing").param("email", "taken@carleton.ca")
                         .param("researchFieldIds", "3"))

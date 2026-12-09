@@ -70,77 +70,80 @@ public class ApplicationService {
     @Transactional
     public Application saveDraft(Applicant applicant, PersonalInfo personalInfo, Long fieldId,
                                  List<Long> professorIds, LocalDateTime now) {
-        AdmissionCycle cycle = cycles.findByActiveTrue()
-                .orElseThrow(() -> new IllegalStateException("Applications are not open right now"));
-        Application application = applications.findByApplicantIdAndCycleId(applicant.getId(), cycle.getId())
-                .orElseGet(() -> new Application(applicant, cycle, personalInfo));
-        if (application.getId() != null && application.getStatus() != ApplicationStatus.DRAFT) {
-            throw new IllegalStateException(
-                    "You already submitted an application for this admission cycle");
-        }
+        AdmissionCycle cycle = requireActiveCycle();
+        Application application = editableDraft(applicant, cycle, personalInfo);
         cycle.requireApplicationOpen(now.toLocalDate());
-        // The contact email is always the account's, whatever the form sent.
-        personalInfo.setEmail(applicant.getEmail());
-        application.setPersonalInfo(personalInfo);
         ResearchField field = null;
         if (fieldId != null) {
-            field = fields.findById(fieldId)
-                    .orElseThrow(() -> new IllegalArgumentException("Unknown research field"));
+            field = researchField(fieldId);
         } else if (professorIds != null && !professorIds.isEmpty()) {
             throw new IllegalArgumentException("Choose a research field before selecting professors");
         }
-        application.setDesiredField(field);
-        for (Professor previous : List.copyOf(application.getPreferredProfessors())) {
-            application.removePreferredProfessor(previous);
-        }
-        if (field != null) {
-            List<Long> ids = professorIds == null ? List.of() : professorIds;
-            for (Long professorId : new LinkedHashSet<>(ids)) {
-                Professor professor = professors.findById(professorId)
-                        .orElseThrow(() -> new IllegalArgumentException("Unknown professor"));
-                if (!professor.getResearchFields().contains(field)) {
-                    throw new IllegalArgumentException(
-                            professor.getName() + " does not work in " + field.getName());
-                }
-                application.addPreferredProfessor(professor);
-            }
-        }
+        choose(application, field, professorIds);
         return applications.save(application);
     }
 
-    /** Creates the application in the active cycle and submits it at {@code now}. */
+    /**
+     * Creates the application in the active cycle (or completes the draft) and submits it at
+     * {@code now}; {@link Application#submit} rejects it once the application deadline has passed.
+     */
     @Transactional
     public Application submit(Applicant applicant, PersonalInfo personalInfo, Long fieldId,
                               List<Long> professorIds, LocalDateTime now) {
-        AdmissionCycle cycle = cycles.findByActiveTrue()
-                .orElseThrow(() -> new IllegalStateException("Applications are not open right now"));
-        ResearchField field = fields.findById(fieldId)
-                .orElseThrow(() -> new IllegalArgumentException("Unknown research field"));
+        AdmissionCycle cycle = requireActiveCycle();
+        ResearchField field = researchField(fieldId);
+        Application application = editableDraft(applicant, cycle, personalInfo);
+        choose(application, field, professorIds);
+        application.submit(now);
+        return applications.save(application);
+    }
 
+    private AdmissionCycle requireActiveCycle() {
+        return activeCycle()
+                .orElseThrow(() -> new IllegalStateException("Applications are not open right now"));
+    }
+
+    private ResearchField researchField(Long fieldId) {
+        return fields.findById(fieldId)
+                .orElseThrow(() -> new IllegalArgumentException("Unknown research field"));
+    }
+
+    /**
+     * The applicant's draft in {@code cycle} (a new one if they have none) with the form's personal
+     * info. An application that was already submitted can't be changed.
+     */
+    private Application editableDraft(Applicant applicant, AdmissionCycle cycle, PersonalInfo personalInfo) {
         Application application = applications.findByApplicantIdAndCycleId(applicant.getId(), cycle.getId())
                 .orElseGet(() -> new Application(applicant, cycle, personalInfo));
         if (application.getId() != null && application.getStatus() != ApplicationStatus.DRAFT) {
-            throw new IllegalStateException(
-                    "You've already submitted an application for this admission cycle");
+            throw new IllegalStateException("You already submitted an application for this admission cycle");
         }
+        // The contact email is always the account's, whatever the form sent.
         personalInfo.setEmail(applicant.getEmail());
         application.setPersonalInfo(personalInfo);
+        return application;
+    }
+
+    /**
+     * Replaces the application's field and preferred professors. Each professor must work in the
+     * field; with no field, no professors are kept.
+     */
+    private void choose(Application application, ResearchField field, List<Long> professorIds) {
         application.setDesiredField(field);
         for (Professor previous : List.copyOf(application.getPreferredProfessors())) {
             application.removePreferredProfessor(previous);
         }
-        List<Long> ids = professorIds == null ? List.of() : professorIds;
-        for (Long professorId : new LinkedHashSet<>(ids)) {
+        if (field == null || professorIds == null) {
+            return;
+        }
+        for (Long professorId : new LinkedHashSet<>(professorIds)) {
             Professor professor = professors.findById(professorId)
                     .orElseThrow(() -> new IllegalArgumentException("Unknown professor"));
             if (!professor.getResearchFields().contains(field)) {
-                throw new IllegalArgumentException(
-                        professor.getName() + " does not work in " + field.getName());
+                throw new IllegalArgumentException(professor.getName() + " does not work in " + field.getName());
             }
             application.addPreferredProfessor(professor);
         }
-        application.submit(now);
-        return applications.save(application);
     }
 
     /** The applicant's application in the active cycle, if any. */

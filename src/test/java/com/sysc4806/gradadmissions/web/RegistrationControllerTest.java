@@ -87,6 +87,19 @@ class RegistrationControllerTest {
     }
 
     @Test
+    void aPasswordOver72BytesIsAFieldErrorNotAServerError() throws Exception {
+        String accented = "é".repeat(40); // 40 characters, 80 bytes: BCrypt would throw
+
+        mockMvc.perform(registration("grace@example.com", accented, accented))
+                .andExpect(status().isOk())
+                .andExpect(view().name("register"))
+                .andExpect(model().attributeHasFieldErrors("form", "password"))
+                .andExpect(content().string(containsString("Password is too long")));
+
+        verify(service, never()).register(any());
+    }
+
+    @Test
     void mismatchedPasswordsAreRejected() throws Exception {
         mockMvc.perform(registration("grace@example.com", "secret123", "secret999"))
                 .andExpect(status().isOk())
