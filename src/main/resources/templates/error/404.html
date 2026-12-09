@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Page not found')}"><title>Page not found</title></head>
+<body>
+<header th:replace="~{fragments/layout :: header('none')}"></header>
+<main class="container">
+    <h1>Page not found</h1>
+    <p class="lead">We couldn't find the page you requested.</p>
+    <p>Use the navigation above to return to your section.</p>
+    <p><a th:href="@{/}">&larr; Back to home</a></p>
+</main>
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

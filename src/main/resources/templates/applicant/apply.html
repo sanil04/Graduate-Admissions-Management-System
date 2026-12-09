@@ -11,7 +11,7 @@
     <p class="lead">Tell us about yourself, then choose your research field and up to three professors.</p>
 
     <form th:action="@{/apply}" th:object="${form}" method="post">
-        <div class="notice" th:if="${#fields.hasGlobalErrors()}">
+        <div class="notice notice-error" role="alert" th:if="${#fields.hasGlobalErrors()}">
             <p th:each="error : ${#fields.globalErrors()}" th:text="${error}">Something went wrong.</p>
         </div>
 
@@ -62,7 +62,7 @@
             </p>
         </fieldset>
 
-        <div class="notice" th:if="${draftSaved}">
+        <div class="notice notice-success" role="status" th:if="${draftSaved}">
             <p>Draft saved. You can come back and submit later.</p>
         </div>
         
