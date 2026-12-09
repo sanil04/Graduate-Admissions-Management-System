@@ -5,8 +5,8 @@
 <header th:replace="~{fragments/layout :: header('login')}"></header>
 <main class="container">
     <h1>Log in</h1>
-    <p class="notice" th:if="${param.error}">Wrong email or password.</p>
-    <p class="notice" th:if="${param.logout}">You have been logged out.</p>
+    <p class="notice notice-error" role="alert" th:if="${param.error}">Wrong email or password.</p>
+    <p class="notice notice-success" role="status" th:if="${param.logout}">You have been logged out.</p>
     <p class="notice notice-success" role="status" th:if="${param.registered}">Your account was created. Log in to apply.</p>
 
     <!-- th:action adds the hidden CSRF token that Spring Security requires on every POST. -->

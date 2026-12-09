@@ -13,6 +13,8 @@ import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -65,6 +67,28 @@ class DocumentControllerTest {
         mvc.perform(get("/apply/5/documents")).andExpect(status().isOk())
                 .andExpect(content().string(containsString("Documents can only be changed while the application is a draft")))
                 .andExpect(content().string(org.hamcrest.Matchers.not(containsString("multipart/form-data"))));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ApplicationStatus.class, names = {"DRAFT", "SUBMITTED", "ADMITTED"})
+    void documentsLinkBackToTheFormOnlyWhileEditable(ApplicationStatus status) throws Exception {
+        Application application = new Application();
+        ReflectionTestUtils.setField(application, "id", 5L);
+        application.setStatus(status);
+        when(documents.ownedApplication(5L, applicant)).thenReturn(application);
+        String back = status == ApplicationStatus.DRAFT ? "/apply" : "/apply/confirmation/5";
+        mvc.perform(get("/apply/5/documents")).andExpect(status().isOk())
+                .andExpect(content().string(containsString("href=\"" + back + "\">Back to application</a>")));
+    }
+
+    @Test
+    void uploadFeedbackUsesTheSharedSuccessAndErrorNotices() throws Exception {
+        when(documents.ownedApplication(5L, applicant)).thenReturn(new Application());
+        mvc.perform(get("/apply/5/documents").flashAttr("message", "Document uploaded.")
+                        .flashAttr("error", "The file must be a PDF"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("class=\"notice notice-success\" role=\"status\"")))
+                .andExpect(content().string(containsString("class=\"notice notice-error\" role=\"alert\"")));
     }
 
     @Test
