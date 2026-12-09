@@ -239,8 +239,9 @@ class AdminApplicationServiceTest {
     void screeningOutASubmittedApplication() {
         Long id = application("Ada", NOV_7).getId();
 
-        service.screenOut(id);
+        Application screenedOut = service.screenOut(id);
 
+        assertThat(screenedOut.getStatus()).isEqualTo(ApplicationStatus.SCREENED_OUT);
         assertThat(reload(id).getStatus()).isEqualTo(ApplicationStatus.SCREENED_OUT);
     }
 
@@ -310,8 +311,9 @@ class AdminApplicationServiceTest {
         Long id = application("Ada", NOV_7).getId();
         service.route(id, List.of(alice.getId()), ROUTED);
 
-        service.decide(id, ApplicationStatus.REJECTED, ROUTED.plusDays(3));
+        Application rejected = service.decide(id, ApplicationStatus.REJECTED, ROUTED.plusDays(3));
 
+        assertThat(rejected.getStatus()).isEqualTo(ApplicationStatus.REJECTED);
         assertThat(reload(id).getStatus()).isEqualTo(ApplicationStatus.REJECTED);
         assertThat(reload(id).getDecidedAt()).isEqualTo(ROUTED.plusDays(3));
     }

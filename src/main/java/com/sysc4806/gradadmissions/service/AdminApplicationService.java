@@ -122,16 +122,20 @@ public class AdminApplicationService {
         return evaluations.saveAll(created);
     }
 
-    /** Screens out a submitted application that hasn't been routed to any professor. */
+    /** Screens out a submitted application that hasn't been routed to any professor, and returns it. */
     @Transactional
-    public void screenOut(Long applicationId) {
-        submittedApplication(applicationId).screenOut();
+    public Application screenOut(Long applicationId) {
+        Application application = submittedApplication(applicationId);
+        application.screenOut();
+        return application;
     }
 
-    /** The admin admits or rejects an application under review. */
+    /** The admin admits or rejects an application under review, and returns it. */
     @Transactional
-    public void decide(Long applicationId, ApplicationStatus decision, LocalDateTime now) {
-        submittedApplication(applicationId).decide(decision, now);
+    public Application decide(Long applicationId, ApplicationStatus decision, LocalDateTime now) {
+        Application application = submittedApplication(applicationId);
+        application.decide(decision, now);
+        return application;
     }
 
     private Application submittedApplication(Long id) {
