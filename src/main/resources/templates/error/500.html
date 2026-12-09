@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Something went wrong')}"><title>Something went wrong</title></head>
+<body>
+<header th:replace="~{fragments/layout :: header('none')}"></header>
+<main class="container">
+    <h1>Something went wrong</h1>
+    <p class="lead">We couldn't complete your request.</p>
+    <p>Return to your section and check whether your changes were saved before trying again.</p>
+    <p><a th:href="@{/}">&larr; Back to home</a></p>
+</main>
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

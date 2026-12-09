@@ -6,8 +6,8 @@
 <main class="container">
     <h1>Application documents</h1>
     <p>CV, diploma and grade audit files must be PDFs, up to 5 MB each. Upload or replace them before submitting your application.</p>
-    <p role="status" th:if="${message}" th:text="${message}">Document uploaded.</p>
-    <p role="alert" th:if="${error}" th:text="${error}">Upload failed.</p>
+    <p class="notice notice-success" role="status" th:if="${message}" th:text="${message}">Document uploaded.</p>
+    <p class="notice notice-error" role="alert" th:if="${error}" th:text="${error}">Upload failed.</p>
     <section th:replace="~{fragments/documents :: downloads(${documents})}"></section>
     <p th:unless="${app.documentsEditable}">Documents can only be changed while the application is a draft.</p>
     <form th:if="${app.documentsEditable}" th:action="@{/apply/{id}/documents(id=${app.id})}" method="post" enctype="multipart/form-data">
@@ -21,7 +21,7 @@
         </p>
         <button type="submit">Upload document</button>
     </form>
-    <p><a th:href="@{/apply}">Back to application</a></p>
+    <p><a th:href="${app.documentsEditable} ? @{/apply} : @{/apply/confirmation/{id}(id=${app.id})}">Back to application</a></p>
 </main>
 <footer th:replace="~{fragments/layout :: footer}"></footer>
 </body>
