@@ -5,9 +5,47 @@
 <header th:replace="~{fragments/layout :: header('applicant')}"></header>
 <main class="container">
     <h1>Applicant</h1>
-    <p class="lead">Apply to the graduate program.</p>
-    <!-- Add links to this section's pages here once they are built. -->
-    <p><a th:href="@{/apply}">Submit an application</a></p>
+
+    <th:block th:if="${app == null}">
+        <p class="lead">You have not applied for the active admission cycle yet.</p>
+        <p><a th:href="@{/apply}">Start an application</a></p>
+    </th:block>
+
+    <th:block th:if="${app != null}">
+        <p class="lead">Your application for this admission cycle.</p>
+        <dl>
+            <dt>Status</dt>
+            <dd><span class="status" th:text="${app.status.label}">Submitted</span></dd>
+            <dt th:if="${app.submittedAt != null}">Submitted at</dt>
+            <dd th:if="${app.submittedAt != null}"
+                th:text="${#temporals.format(app.submittedAt, 'yyyy-MM-dd HH:mm')}">2026-11-07 12:00</dd>
+            <dt>Research field</dt>
+            <dd th:text="${app.desiredField != null} ? ${app.desiredField.name} : 'Not chosen yet'">AI</dd>
+            <dt>Preferred professors</dt>
+            <dd>
+                <p th:if="${#lists.isEmpty(app.preferredProfessors)}" class="muted">None selected yet.</p>
+                <ul th:unless="${#lists.isEmpty(app.preferredProfessors)}">
+                    <li th:each="professor : ${app.preferredProfessors}" th:text="${professor.name}">Professor</li>
+                </ul>
+            </dd>
+        </dl>
+
+        <section th:replace="~{fragments/documents :: downloads(${app.documents})}"></section>
+
+        <p th:if="${app.status.name() == 'DRAFT'}">
+            <a th:href="@{/apply}">Continue application</a>
+        </p>
+        <p th:if="${app.status.name() == 'DRAFT'}">
+            <a th:href="@{/apply/{id}/documents(id=${app.id})}">Upload documents</a>
+        </p>
+        <p th:if="${app.status.name() != 'DRAFT'}">
+            <a th:href="@{/apply/confirmation/{id}(id=${app.id})}">View confirmation</a>
+        </p>
+        <p th:if="${app.status.name() != 'DRAFT'}">
+            <a th:href="@{/apply/{id}/documents(id=${app.id})}">View documents</a>
+        </p>
+    </th:block>
+
     <p><a th:href="@{/}">&larr; Back to home</a></p>
 </main>
 <footer th:replace="~{fragments/layout :: footer}"></footer>

@@ -239,8 +239,9 @@ class AdminApplicationServiceTest {
     void screeningOutASubmittedApplication() {
         Long id = application("Ada", NOV_7).getId();
 
-        service.screenOut(id);
+        Application screenedOut = service.screenOut(id);
 
+        assertThat(screenedOut.getStatus()).isEqualTo(ApplicationStatus.SCREENED_OUT);
         assertThat(reload(id).getStatus()).isEqualTo(ApplicationStatus.SCREENED_OUT);
     }
 
@@ -273,12 +274,46 @@ class AdminApplicationServiceTest {
     }
 
     @Test
+    void routingIsRejectedAfterTheEvaluationDeadline() {
+        Long id = application("Ada", NOV_7).getId();
+        LocalDateTime dayAfter = cycle.getEvaluationDeadline().plusDays(1).atStartOfDay();
+
+        assertThatThrownBy(() -> service.route(id, List.of(alice.getId()), dayAfter))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("The evaluation deadline has passed");
+        assertThat(service.evaluationsFor(id)).isEmpty();
+        assertThat(reload(id).getStatus()).isEqualTo(ApplicationStatus.SUBMITTED);
+    }
+
+    @Test
+    void routingIsAllowedThroughoutTheEvaluationDeadlineDate() {
+        Long id = application("Ada", NOV_7).getId();
+
+        assertThat(service.route(id, List.of(alice.getId()), cycle.getEvaluationDeadline().atTime(23, 59))).hasSize(1);
+    }
+
+    @Test
+    void anApplicationUnderReviewCannotBeRoutedToMoreProfessorsAfterTheDeadline() {
+        Long id = application("Ada", NOV_7).getId();
+        Professor brian = professor("Brian Okonkwo");
+        service.route(id, List.of(alice.getId()), ROUTED);
+        em.flush();
+
+        assertThatThrownBy(() -> service.route(id, List.of(brian.getId()),
+                cycle.getEvaluationDeadline().plusDays(1).atStartOfDay()))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("The evaluation deadline has passed");
+        assertThat(service.evaluationsFor(id)).hasSize(1);
+    }
+
+    @Test
     void theAdminRejectsAnApplicationUnderReview() {
         Long id = application("Ada", NOV_7).getId();
         service.route(id, List.of(alice.getId()), ROUTED);
 
-        service.decide(id, ApplicationStatus.REJECTED, ROUTED.plusDays(3));
+        Application rejected = service.decide(id, ApplicationStatus.REJECTED, ROUTED.plusDays(3));
 
+        assertThat(rejected.getStatus()).isEqualTo(ApplicationStatus.REJECTED);
         assertThat(reload(id).getStatus()).isEqualTo(ApplicationStatus.REJECTED);
         assertThat(reload(id).getDecidedAt()).isEqualTo(ROUTED.plusDays(3));
     }
@@ -290,5 +325,21 @@ class AdminApplicationServiceTest {
         assertThatThrownBy(() -> service.decide(id, ApplicationStatus.ADMITTED, ROUTED))
                 .isInstanceOf(IllegalStateException.class);
         assertThat(reload(id).getStatus()).isEqualTo(ApplicationStatus.SUBMITTED);
+    }
+
+    /** What the second of two concurrent admins sees, once the row lock lets it through. */
+    @Test
+    void aDecidedApplicationCannotBeDecidedAgainOrRoutedToMoreProfessors() {
+        Long id = application("Ada", NOV_7).getId();
+        service.route(id, List.of(alice.getId()), ROUTED);
+        service.decide(id, ApplicationStatus.ADMITTED, ROUTED.plusDays(3));
+        Long brian = professor("Brian Okonkwo").getId();
+
+        assertThatThrownBy(() -> service.decide(id, ApplicationStatus.REJECTED, ROUTED.plusDays(4)))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> service.route(id, List.of(brian), ROUTED.plusDays(4)))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(reload(id).getStatus()).isEqualTo(ApplicationStatus.ADMITTED);
+        assertThat(service.evaluationsFor(id)).hasSize(1);
     }
 }

@@ -63,7 +63,7 @@ class ProfessorServiceTest {
     void updateReplacesNameEmailAndResearchFields() {
         ResearchField networks = new ResearchField("Networks");
         when(professorRepository.findById(1L)).thenReturn(Optional.of(smith));
-        when(userRepository.findByEmail("jane.smith@carleton.ca")).thenReturn(Optional.empty());
+        when(userRepository.findByEmailIgnoreCase("jane.smith@carleton.ca")).thenReturn(Optional.empty());
         when(researchFieldRepository.findAllById(Set.of(4L))).thenReturn(List.of(networks));
         when(professorRepository.save(smith)).thenReturn(smith);
 
@@ -78,7 +78,7 @@ class ProfessorServiceTest {
     void updateKeepsTheProfessorsOwnEmail() {
         form.setEmail("smith@carleton.ca");
         when(professorRepository.findById(1L)).thenReturn(Optional.of(smith));
-        when(userRepository.findByEmail("smith@carleton.ca")).thenReturn(Optional.of(smith));
+        when(userRepository.findByEmailIgnoreCase("smith@carleton.ca")).thenReturn(Optional.of(smith));
         when(researchFieldRepository.findAllById(Set.of(4L))).thenReturn(List.of(new ResearchField("Networks")));
         when(professorRepository.save(smith)).thenReturn(smith);
 
@@ -90,10 +90,10 @@ class ProfessorServiceTest {
         Admin admin = new Admin("System Admin", "jane.smith@carleton.ca");
         admin.setId(2L);
         when(professorRepository.findById(1L)).thenReturn(Optional.of(smith));
-        when(userRepository.findByEmail("jane.smith@carleton.ca")).thenReturn(Optional.of(admin));
+        when(userRepository.findByEmailIgnoreCase("jane.smith@carleton.ca")).thenReturn(Optional.of(admin));
 
         assertThatThrownBy(() -> professorService.update(1L, form))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(ProfessorService.EmailTakenException.class)
                 .hasMessage("That email address belongs to another account");
         verify(professorRepository, never()).save(smith);
     }
@@ -124,7 +124,7 @@ class ProfessorServiceTest {
     @Test
     void updateRejectsSelectionsThatMatchNoExistingResearchField() {
         when(professorRepository.findById(1L)).thenReturn(Optional.of(smith));
-        when(userRepository.findByEmail("jane.smith@carleton.ca")).thenReturn(Optional.empty());
+        when(userRepository.findByEmailIgnoreCase("jane.smith@carleton.ca")).thenReturn(Optional.empty());
         when(researchFieldRepository.findAllById(Set.of(4L))).thenReturn(List.of());
 
         assertThatThrownBy(() -> professorService.update(1L, form))
@@ -143,7 +143,6 @@ class ProfessorServiceTest {
         createForm.setResearchFieldIds(Set.of(4L));
         ResearchField networks = new ResearchField("Networks");
 
-        when(userRepository.findByEmail("new@carleton.ca")).thenReturn(Optional.empty());
         when(researchFieldRepository.findAllById(Set.of(4L))).thenReturn(List.of(networks));
         when(passwordEncoder.encode("temp123")).thenReturn("encoded-hash");
         when(professorRepository.save(any(Professor.class))).thenAnswer(invocation -> invocation.getArgument(0));
@@ -164,10 +163,10 @@ class ProfessorServiceTest {
         createForm.setEmail("smith@carleton.ca");
         createForm.setTemporaryPassword("temp123");
         createForm.setResearchFieldIds(Set.of(4L));
-        when(userRepository.findByEmail("smith@carleton.ca")).thenReturn(Optional.of(smith));
+        when(userRepository.existsByEmailIgnoreCase("smith@carleton.ca")).thenReturn(true);
 
         assertThatThrownBy(() -> professorService.create(createForm))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(ProfessorService.EmailTakenException.class)
                 .hasMessage("That email address belongs to another account");
         verify(professorRepository, never()).save(any());
     }
@@ -184,5 +183,58 @@ class ProfessorServiceTest {
                 .isInstanceOf(ProfessorService.NoResearchFieldsException.class)
                 .hasMessage("Select at least one research field");
         verify(professorRepository, never()).save(any());
+    }
+
+    // Emails ignore case, as for registration (#53)
+
+    private AdminProfessorFormDto createForm(String email) {
+        AdminProfessorFormDto createForm = new AdminProfessorFormDto();
+        createForm.setName("Dr. New");
+        createForm.setEmail(email);
+        createForm.setTemporaryPassword("temp123");
+        createForm.setResearchFieldIds(Set.of(4L));
+        return createForm;
+    }
+
+    @Test
+    void createRejectsAnEmailUsedByAnotherAccountInDifferentCase() {
+        when(userRepository.existsByEmailIgnoreCase("ada@example.com")).thenReturn(true);
+
+        assertThatThrownBy(() -> professorService.create(createForm(" Ada@Example.COM ")))
+                .isInstanceOf(ProfessorService.EmailTakenException.class);
+        verify(professorRepository, never()).save(any());
+    }
+
+    @Test
+    void createStoresTheEmailTrimmedAndInLowerCase() {
+        when(researchFieldRepository.findAllById(Set.of(4L))).thenReturn(List.of(new ResearchField("Networks")));
+        when(professorRepository.save(any(Professor.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        assertThat(professorService.create(createForm(" New@Carleton.CA ")).getEmail()).isEqualTo("new@carleton.ca");
+        verify(userRepository).existsByEmailIgnoreCase("new@carleton.ca");
+    }
+
+    @Test
+    void updateRejectsAnotherAccountsEmailInDifferentCase() {
+        Admin admin = new Admin("System Admin", "jane.smith@carleton.ca");
+        admin.setId(2L);
+        form.setEmail("Jane.Smith@Carleton.ca");
+        when(professorRepository.findById(1L)).thenReturn(Optional.of(smith));
+        when(userRepository.findByEmailIgnoreCase("jane.smith@carleton.ca")).thenReturn(Optional.of(admin));
+
+        assertThatThrownBy(() -> professorService.update(1L, form))
+                .isInstanceOf(ProfessorService.EmailTakenException.class);
+        verify(professorRepository, never()).save(smith);
+    }
+
+    @Test
+    void updateAcceptsTheProfessorsOwnEmailInDifferentCaseAndStoresItInLowerCase() {
+        form.setEmail("SMITH@carleton.ca");
+        when(professorRepository.findById(1L)).thenReturn(Optional.of(smith));
+        when(userRepository.findByEmailIgnoreCase("smith@carleton.ca")).thenReturn(Optional.of(smith));
+        when(researchFieldRepository.findAllById(Set.of(4L))).thenReturn(List.of(new ResearchField("Networks")));
+        when(professorRepository.save(smith)).thenReturn(smith);
+
+        assertThat(professorService.update(1L, form).getEmail()).isEqualTo("smith@carleton.ca");
     }
 }

@@ -1,12 +1,14 @@
 package com.sysc4806.gradadmissions.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -26,6 +28,7 @@ import org.springframework.mail.SimpleMailMessage;
 
 import com.sysc4806.gradadmissions.config.NotificationConfig;
 import com.sysc4806.gradadmissions.model.*;
+import com.sysc4806.gradadmissions.repository.ApplicationRepository;
 import com.sysc4806.gradadmissions.repository.EvaluationRepository;
 
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
@@ -38,6 +41,7 @@ class NotificationServiceTest {
 
 	private MailSender mailSender;
 	private EvaluationRepository evaluations;
+	private ApplicationRepository applications;
 	private CircuitBreaker circuitBreaker;
 	private NotificationService service;
 	private Application application;
@@ -46,6 +50,7 @@ class NotificationServiceTest {
 	void setUp() {
 		mailSender = mock(MailSender.class);
 		evaluations = mock(EvaluationRepository.class);
+		applications = mock(ApplicationRepository.class);
 		circuitBreaker = NotificationConfig.circuitBreaker(2, WAIT);
 		service = newService(mailSender);
 		AdmissionCycle cycle = new AdmissionCycle("Fall 2027", LocalDate.of(2027, 1, 15), LocalDate.of(2027, 3, 1));
@@ -58,7 +63,7 @@ class NotificationServiceTest {
 	private NotificationService newService(MailSender sender) {
 		ObjectProvider<MailSender> provider = mock(ObjectProvider.class);
 		when(provider.getIfAvailable()).thenReturn(sender);
-		return new NotificationService(provider, circuitBreaker, evaluations,
+		return new NotificationService(provider, circuitBreaker, evaluations, applications,
 				"no-reply@gradadmissions.local", "https://example.azurewebsites.net/");
 	}
 
@@ -122,5 +127,86 @@ class NotificationServiceTest {
 		assertThat(withoutMail.notifyRouted(List.of(routedTo("Alice Chen")), NOW))
 				.isEqualTo(new NotificationService.Result(0, 0, 0, false));
 		assertThat(withoutMail.status().mailConfigured()).isFalse();
+	}
+
+	private SimpleMailMessage sentDecision(ApplicationStatus status) {
+		application.setStatus(status);
+		assertThat(service.notifyDecision(application, NOW)).isEqualTo(new NotificationService.Result(1, 0, 0, true));
+		ArgumentCaptor<SimpleMailMessage> sent = ArgumentCaptor.forClass(SimpleMailMessage.class);
+		verify(mailSender).send(sent.capture());
+		return sent.getValue();
+	}
+
+	@Test
+	void anAdmittedApplicantIsEmailedTheOfferAndOnlyTheTimestampIsSaved() {
+		SimpleMailMessage message = sentDecision(ApplicationStatus.ADMITTED);
+
+		assertThat(message.getTo()).containsExactly("ada@example.com");
+		assertThat(message.getFrom()).isEqualTo("no-reply@gradadmissions.local");
+		assertThat(message.getSubject()).isEqualTo("Your application to Fall 2027 has been accepted");
+		assertThat(message.getText()).contains("Hello Ada", "offer you admission to the Fall 2027",
+				"https://example.azurewebsites.net/applicant");
+		assertThat(application.getDecisionNotifiedAt()).isEqualTo(NOW);
+		verify(applications).markDecisionNotified(any(), eq(NOW));
+		verify(applications, never()).save(any());
+	}
+
+	@Test
+	void rejectedAndScreenedOutApplicantsGetTheSameWording() {
+		SimpleMailMessage rejected = sentDecision(ApplicationStatus.REJECTED);
+		reset(mailSender);
+		SimpleMailMessage screenedOut = sentDecision(ApplicationStatus.SCREENED_OUT);
+
+		assertThat(rejected.getSubject()).isEqualTo("Your application to Fall 2027");
+		assertThat(rejected.getText()).contains("unable to offer you admission").doesNotContain("Congratulations");
+		assertThat(screenedOut.getSubject()).isEqualTo(rejected.getSubject());
+		assertThat(screenedOut.getText()).isEqualTo(rejected.getText());
+	}
+
+	@Test
+	void theDecisionEmailNeverNamesTheProfessors() {
+		application.addPreferredProfessor(new Professor("Alice Chen", "alice.chen@carleton.ca"));
+
+		SimpleMailMessage message = sentDecision(ApplicationStatus.REJECTED);
+
+		assertThat(message.getText()).doesNotContain("Alice", "alice.chen@carleton.ca", "recommend");
+	}
+
+	@Test
+	void anApplicationWithoutADecisionCannotBeEmailed() {
+		application.setStatus(ApplicationStatus.UNDER_REVIEW);
+
+		assertThatThrownBy(() -> service.notifyDecision(application, NOW))
+				.isInstanceOf(IllegalArgumentException.class);
+		verify(mailSender, never()).send(any(SimpleMailMessage.class));
+	}
+
+	@Test
+	void aFailedDecisionEmailIsCountedAndNotRecorded() {
+		mailServerDown();
+		application.setStatus(ApplicationStatus.ADMITTED);
+
+		assertThat(service.notifyDecision(application, NOW)).isEqualTo(new NotificationService.Result(0, 1, 0, true));
+		verify(applications, never()).markDecisionNotified(any(), any());
+		assertThat(application.getDecisionNotifiedAt()).isNull();
+	}
+
+	@Test
+	void whileTheBreakerIsOpenTheDecisionEmailIsSkipped() {
+		mailServerDown();
+		service.notifyRouted(List.of(routedTo("Alice Chen"), routedTo("Brian Okonkwo")), NOW);
+		application.setStatus(ApplicationStatus.ADMITTED);
+
+		assertThat(service.notifyDecision(application, NOW)).isEqualTo(new NotificationService.Result(0, 0, 1, true));
+		verify(mailSender, times(2)).send(any(SimpleMailMessage.class));
+	}
+
+	@Test
+	void withoutAMailServerTheDecisionEmailIsOnlyLogged() {
+		application.setStatus(ApplicationStatus.ADMITTED);
+
+		assertThat(newService(null).notifyDecision(application, NOW))
+				.isEqualTo(new NotificationService.Result(0, 0, 0, false));
+		verify(applications, never()).markDecisionNotified(any(), any());
 	}
 }

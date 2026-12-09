@@ -23,7 +23,7 @@ SYSC 4806 term project (topic 7). A Spring MVC web app for graduate admissions:
 | **CI / deploys** | [Actions tab](https://github.com/sanil04/SYSC-4806-Group-Project/actions) |
 | **Weekly scrums** | [Issues titled "Weekly scrum"](https://github.com/sanil04/SYSC-4806-Group-Project/issues?q=is%3Aissue+%22Weekly+scrum%22) |
 
-**Stack:** Java 21, Spring Boot 4.1 (Spring MVC, Thymeleaf, Spring Data JPA / Hibernate 7, Bean Validation). H2 in memory locally and in tests; Azure Database for PostgreSQL in production. Deployed to Azure App Service by GitHub Actions on every merge to `main`. Spring Security (form login, BCrypt, role-based URL rules). Spring Mail with a Resilience4j circuit breaker for emails to professors.
+**Stack:** Java 21, Spring Boot 4.1 (Spring MVC, Thymeleaf, Spring Data JPA / Hibernate 7, Bean Validation). H2 in memory locally and in tests; Azure Database for PostgreSQL in production. Deployed to Azure App Service by GitHub Actions on every merge to `main`. Spring Security (form login, BCrypt, role-based URL rules). Spring Mail with a Resilience4j circuit breaker for emails to professors and applicants.
 
 ---
 
@@ -154,8 +154,9 @@ Goal: the product is complete. The admin compares the professors' assessments an
 | #72 | Final UI pass: no dangling links or placeholder text | Sanidhya |
 | #73, #74 | Weekly scrums (Dec 3, Dec 10) | Everyone |
 | #75 | Prepare the final demo and README | Everyone |
+| #79 | Email applicants when they are screened out, admitted or rejected | Sanil |
 
-New field: the decision date on `Application` (#67), added to the UML and schema in the same PR.
+New fields: the decision date on `Application` (#67) and when the applicant was emailed the decision (#79), added to the UML and schema in the same PRs.
 
 ---
 
@@ -202,6 +203,7 @@ classDiagram
         ApplicationStatus status
         LocalDateTime submittedAt
         LocalDateTime decidedAt
+        LocalDateTime decisionNotifiedAt
         addPreferredProfessor(Professor)
         submit(LocalDateTime)
         startReview()
@@ -373,6 +375,7 @@ erDiagram
         varchar status
         timestamp submitted_at
         timestamp decided_at "NULL until admitted or rejected"
+        timestamp decision_notified_at "NULL = applicant not emailed"
     }
     application_preferred_professors {
         bigint application_id PK,FK
@@ -423,12 +426,13 @@ java -jar target/gradadmissions-0.0.1-SNAPSHOT.jar \
 
 _Presentation topic 6 (Circuit Breaker Pattern), built in #49._
 
-After the admin routes an application, `NotificationService` emails each professor a link to their assigned applications. Each send goes through a Resilience4j `CircuitBreaker` ([`NotificationConfig`](src/main/java/com/sysc4806/gradadmissions/config/NotificationConfig.java)):
+After the admin routes an application, `NotificationService` emails each professor a link to their assigned applications. After the admin screens out, admits or rejects an application, it emails the applicant the outcome with a link to their page (#79). Screened out and rejected applicants get the same wording, and the email never names the professors or quotes their assessments. Each send goes through a Resilience4j `CircuitBreaker` ([`NotificationConfig`](src/main/java/com/sysc4806/gradadmissions/config/NotificationConfig.java)):
 
 - **CLOSED:** emails are sent. **OPEN:** once at least half of the last 5 sends (3 or more) failed, sends are skipped for 60 s. **HALF_OPEN:** then one trial send closes or reopens it.
-- Emails go out after the routing commits and failures are never thrown, so routing always stands. Unsent emails leave `notified_at` empty ("Not sent" on the admin page). SMTP timeouts are 3 s.
+- Emails go out after the routing or decision commits and failures are never thrown, so routing and decisions always stand. Unsent emails leave `notified_at` / `decision_notified_at` empty ("Not sent" / "applicant not emailed" on the admin page). SMTP timeouts are 3 s.
 - The breaker state is shown on **Admin → Applications**. We use Resilience4j's core library because Hystrix is in maintenance mode and doesn't support Spring Boot 3+.
 - With no `SPRING_MAIL_HOST` set, emails are only logged. Pointing it at a server that doesn't answer is an easy way to demo the breaker opening.
+- In production (#80), emails are sent through a project-only Gmail account over SMTP (`smtp.gmail.com:587`, STARTTLS) with a Gmail app password. The settings are App Service app settings, listed at the top of [`application-prod.properties`](src/main/resources/application-prod.properties); the credentials are never committed. Gmail allows about 500 emails a day.
 
 ## Application document uploads
 

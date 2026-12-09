@@ -65,6 +65,9 @@ public class Application {
 
 	private LocalDateTime decidedAt;
 
+	/** When the applicant was emailed the decision (screened out, admitted or rejected); null if they weren't. */
+	private LocalDateTime decisionNotifiedAt;
+
 	public Application(Applicant applicant, AdmissionCycle cycle, PersonalInfo personalInfo) {
 		this.applicant = applicant;
 		this.cycle = cycle;
@@ -97,9 +100,7 @@ public class Application {
 			throw new IllegalStateException("A desired field and at least one professor are required");
 		}
 		// Submissions are allowed throughout the deadline date.
-		if (now.toLocalDate().isAfter(cycle.getApplicationDeadline())) {
-			throw new IllegalStateException("The application deadline has passed");
-		}
+		cycle.requireApplicationOpen(now.toLocalDate());
 		status = ApplicationStatus.SUBMITTED;
 		submittedAt = now;
 	}
@@ -152,5 +153,15 @@ public class Application {
 		}
 		status = decision;
 		decidedAt = now;
+	}
+
+	/** Whether the application has its final outcome: screened out, admitted or rejected. */
+	public boolean isDecided() {
+		return status == ApplicationStatus.SCREENED_OUT || status == ApplicationStatus.ADMITTED
+				|| status == ApplicationStatus.REJECTED;
+	}
+
+	public void markDecisionNotified(LocalDateTime now) {
+		this.decisionNotifiedAt = now;
 	}
 }
