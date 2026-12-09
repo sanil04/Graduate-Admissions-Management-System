@@ -85,6 +85,22 @@ class AdminProfessorControllerTest {
 	}
 
 	@Test
+	void aTemporaryPasswordOver72BytesIsShownOnThePasswordField() throws Exception {
+		when(service.researchFields()).thenReturn(List.of());
+
+		mockMvc.perform(post("/admin/professors/new").with(csrf())
+						.param("name", "Dr. New")
+						.param("email", "new@carleton.ca")
+						.param("temporaryPassword", "é".repeat(40))
+						.param("researchFieldIds", "1"))
+				.andExpect(status().isOk())
+				.andExpect(model().attributeHasFieldErrors("form", "temporaryPassword"))
+				.andExpect(model().attributeErrorCount("form", 1));
+
+		verify(service, never()).create(any());
+	}
+
+	@Test
 	void duplicateEmailIsShownOnTheForm() throws Exception {
 		when(service.researchFields()).thenReturn(List.of());
 		when(service.create(any(AdminProfessorFormDto.class)))
