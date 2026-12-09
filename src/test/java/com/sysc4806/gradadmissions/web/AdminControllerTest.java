@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -14,6 +15,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
@@ -421,5 +423,42 @@ class AdminControllerTest {
                 .andExpect(flash().attribute("error", "The evaluation deadline has passed"))
                 .andExpect(flash().attributeCount(1));
         verify(notifications, never()).notifyRouted(any(), any());
+    }
+
+    @Test
+    void exportDownloadsTheFilteredListAsCsv() throws Exception {
+        Application application = submittedApplication();
+        application.getPersonalInfo().setLastName("Lovelace, \"Countess\"");
+        when(service.submittedApplications(null, null, ApplicationStatus.SUBMITTED, null, null))
+                .thenReturn(List.of(application));
+
+        mockMvc.perform(get("/admin/applications/export").param("status", "SUBMITTED"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", "text/csv;charset=UTF-8"))
+                .andExpect(header().string("Content-Disposition", containsString("attachment; filename=\"applications-")))
+                .andExpect(content().string("Id,First name,Last name,Email,Desired field,Preferred professors,Submitted,Status,Decided\r\n"
+                        + "5,Ada,\"Lovelace, \"\"Countess\"\"\",ada@example.com,Machine Learning,Alice Chen,2026-11-07 12:00,SUBMITTED,\r\n"));
+    }
+
+    @Test
+    void exportedCellsCannotRunAsSpreadsheetFormulas() {
+        assertThat(ApplicationCsv.cell("=HYPERLINK(\"x\")")).isEqualTo("\"'=HYPERLINK(\"\"x\"\")\"");
+        assertThat(ApplicationCsv.cell("@SUM(A1)")).isEqualTo("'@SUM(A1)");
+        assertThat(ApplicationCsv.cell("Ada")).isEqualTo("Ada");
+    }
+
+    @Test
+    void theFilterFormCanExportAndBlankFiltersMeanAll() throws Exception {
+        mockMvc.perform(get("/admin/applications"))
+                .andExpect(content().string(containsString("formaction=\"/admin/applications/export\"")));
+        mockMvc.perform(get("/admin/applications/export").param("fieldId", "").param("status", "").param("submittedTo", ""))
+                .andExpect(status().isOk());
+        verify(service, times(2)).submittedApplications(null, null, null, null, null);
+    }
+
+    @Test
+    @WithMockUser(roles = "PROFESSOR")
+    void onlyAdminsCanExport() throws Exception {
+        mockMvc.perform(get("/admin/applications/export")).andExpect(status().isForbidden());
     }
 }
