@@ -22,6 +22,7 @@ public class AdminProfessorFormDto {
 	private String email;
 
 	@NotBlank(message = "Temporary password cannot be blank")
+	@MaxUtf8Bytes(MaxUtf8Bytes.BCRYPT_MAX_BYTES)
 	private String temporaryPassword;
 
 	@NotEmpty(message = "Choose at least one research field")

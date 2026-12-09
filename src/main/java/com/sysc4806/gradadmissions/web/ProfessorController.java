@@ -68,7 +68,7 @@ public class ProfessorController {
                 return "redirect:/professor/" + id;
             } catch (ProfessorService.NoResearchFieldsException e) {
                 result.rejectValue("researchFieldIds", "researchFieldIds.empty", e.getMessage());
-            } catch (IllegalArgumentException e) {
+            } catch (ProfessorService.EmailTakenException e) {
                 result.rejectValue("email", "email.taken", e.getMessage());
             }
         }

@@ -204,6 +204,22 @@ class ProfessorApplicationServiceTest {
     }
 
     @Test
+    void submitAssessmentFailsOnceTheApplicationIsDecided() {
+        Application application = submittedApplication("Ada");
+        application.startReview();
+        Evaluation evaluation = route(application, alice, NOV_20);
+        application.decide(ApplicationStatus.REJECTED, NOV_20);
+        em.flush();
+        em.clear();
+
+        assertThatThrownBy(() -> service.submitAssessment(application.getId(), alice.getId(),
+                Recommendation.RECOMMEND_WITH_FUNDING, null, NOV_20))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("This application has already been decided");
+        assertThat(reload(evaluation).isSubmitted()).isFalse();
+    }
+
+    @Test
     void submitAssessmentCannotBeDoneTwiceAndKeepsTheFirstAssessment() {
         Application application = submittedApplication("Ada");
         Evaluation evaluation = route(application, alice, NOV_20);
@@ -221,7 +237,7 @@ class ProfessorApplicationServiceTest {
     }
 
     @Test
-    void submitAssessmentReportsAConcurrentSubmitAsAlreadySubmitted() {
+    void aStaleEvaluationCannotOverwriteASubmittedAssessment() {
         Application application = submittedApplication("Ada");
         Evaluation evaluation = route(application, alice, NOV_20);
         em.flush();
@@ -304,5 +320,36 @@ class ProfessorApplicationServiceTest {
         assertThatThrownBy(() -> service.submitAssessment(999L, alice.getId(),
                 Recommendation.RECOMMEND_WITH_FUNDING, null, NOV_20))
                 .isInstanceOf(NoSuchElementException.class);
+    }
+
+    // The evaluation deadline (#68)
+
+    @Test
+    void submitAssessmentIsRejectedAfterTheEvaluationDeadline() {
+        Application application = submittedApplication("Ada");
+        Evaluation evaluation = route(application, alice, NOV_20);
+        em.flush();
+        em.clear();
+        LocalDateTime dayAfter = cycle.getEvaluationDeadline().plusDays(1).atStartOfDay();
+
+        assertThatThrownBy(() -> service.submitAssessment(application.getId(), alice.getId(),
+                Recommendation.RECOMMEND_WITH_FUNDING, "Late", dayAfter))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("The evaluation deadline has passed");
+
+        assertThat(reload(evaluation).isSubmitted()).isFalse();
+    }
+
+    @Test
+    void submitAssessmentIsAllowedThroughoutTheEvaluationDeadlineDate() {
+        Application application = submittedApplication("Ada");
+        Evaluation evaluation = route(application, alice, NOV_20);
+        em.flush();
+        em.clear();
+
+        service.submitAssessment(application.getId(), alice.getId(), Recommendation.RECOMMEND_WITH_FUNDING, null,
+                cycle.getEvaluationDeadline().atTime(23, 59));
+
+        assertThat(reload(evaluation).isSubmitted()).isTrue();
     }
 }
