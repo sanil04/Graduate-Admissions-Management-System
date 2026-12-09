@@ -5,7 +5,8 @@
 <header th:replace="~{fragments/layout :: header('admin')}"></header>
 <main class="container">
     <h1 th:text="${app.personalInfo.firstName} + ' ' + ${app.personalInfo.lastName}">Ada Lovelace</h1>
-    <p class="lead">Status: <span class="status" th:text="${app.status}">SUBMITTED</span></p>
+    <p class="lead">Status: <span class="status" th:text="${app.status}">SUBMITTED</span>
+        <span class="muted" th:if="${app.decidedAt}" th:text="'decided ' + ${#temporals.format(app.decidedAt, 'yyyy-MM-dd HH:mm')}">decided 2026-12-07 10:00</span></p>
     <p class="notice notice-success" role="status" th:if="${message}" th:text="${message}">Routed to Alice Chen.</p>
     <p class="notice notice-error" role="alert" th:if="${error}" th:text="${error}">Choose at least one professor</p>
 
@@ -42,7 +43,7 @@
     <div class="table-wrap" th:unless="${#lists.isEmpty(evaluations)}">
         <table class="data-table">
             <thead>
-            <tr><th>Professor</th><th>Routed</th><th>Emailed</th><th>Assessment</th><th>Comments</th></tr>
+            <tr><th>Professor</th><th>Routed</th><th>Emailed</th><th>Assessment</th><th>Comments</th><th>Submitted</th></tr>
             </thead>
             <tbody>
             <tr th:each="evaluation : ${evaluations}">
@@ -54,10 +55,15 @@
                     <span th:unless="${evaluation.submitted}" class="status">Pending</span>
                 </td>
                 <td th:text="${evaluation.comments} ?: '-'">Strong candidate.</td>
+                <td th:text="${evaluation.submittedAt != null} ? ${#temporals.format(evaluation.submittedAt, 'yyyy-MM-dd HH:mm')} : '-'">2026-11-21 14:00</td>
             </tr>
             </tbody>
         </table>
     </div>
+    <ul class="plain-list" th:unless="${#lists.isEmpty(evaluations)}">
+        <li th:each="entry : ${recommendationCounts}" th:text="${entry.key.label} + ': ' + ${entry.value}">Recommend, and yes to funding: 1</li>
+        <li th:text="'Pending: ' + ${pendingCount}">Pending: 0</li>
+    </ul>
 
     <section th:if="${app.routable}" class="admin-action">
         <h3 th:text="${#lists.isEmpty(evaluations)} ? 'Route to professors' : 'Route to more professors'">Route to professors</h3>
@@ -85,6 +91,17 @@
               onsubmit="return confirm('Screen out this application? It will not be sent to professors.');">
             <p class="muted">Use this when the application isn't good enough to send to professors.</p>
             <p><button type="submit">Screen out</button></p>
+        </form>
+    </section>
+
+    <section th:if="${app.decidable}" class="admin-action">
+        <h3>Final decision</h3>
+        <p class="notice notice-error" th:if="${pendingCount > 0}"
+           th:text="${pendingCount} + ' assessment(s) are still pending.'">1 assessment(s) are still pending.</p>
+        <form th:action="@{/admin/applications/{id}/decision(id=${app.id})}" method="post"
+              onsubmit="return confirm('This decision is final. Continue?');">
+            <button type="submit" name="decision" value="ADMITTED">Admit</button>
+            <button type="submit" name="decision" value="REJECTED">Reject</button>
         </form>
     </section>
 

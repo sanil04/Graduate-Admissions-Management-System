@@ -66,7 +66,8 @@
                     </ul>
                 </td>
                 <td th:text="${#temporals.format(app.submittedAt, 'yyyy-MM-dd HH:mm')}">2026-11-07 12:00</td>
-                <td><span class="status" th:text="${app.status}">SUBMITTED</span></td>
+                <td><span class="status" th:text="${app.status}">SUBMITTED</span>
+                    <span class="muted" th:if="${app.decidedAt}" th:text="${#temporals.format(app.decidedAt, 'yyyy-MM-dd')}">2026-12-07</span></td>
             </tr>
             </tbody>
         </table>

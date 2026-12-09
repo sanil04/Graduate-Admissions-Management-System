@@ -74,4 +74,33 @@ class ApplicationReviewFlowTest {
 		assertThatThrownBy(application::startReview).isInstanceOf(IllegalStateException.class);
 		assertThatThrownBy(application::screenOut).isInstanceOf(IllegalStateException.class);
 	}
+
+	@Test
+	void anApplicationUnderReviewCanBeAdmittedOrRejectedOnce() {
+		application.submit(NOV_7);
+		application.startReview();
+		assertThat(application.isDecidable()).isTrue();
+
+		application.decide(ApplicationStatus.ADMITTED, NOV_7.plusDays(5));
+
+		assertThat(application.getStatus()).isEqualTo(ApplicationStatus.ADMITTED);
+		assertThat(application.getDecidedAt()).isEqualTo(NOV_7.plusDays(5));
+		assertThat(application.isDecidable()).isFalse();
+		assertThat(application.isRoutable()).isFalse();
+		assertThatThrownBy(() -> application.decide(ApplicationStatus.REJECTED, NOV_7))
+				.isInstanceOf(IllegalStateException.class);
+	}
+
+	@Test
+	void onlyAnApplicationUnderReviewCanBeDecidedAndOnlyAsAdmittedOrRejected() {
+		application.submit(NOV_7);
+		assertThatThrownBy(() -> application.decide(ApplicationStatus.ADMITTED, NOV_7))
+				.isInstanceOf(IllegalStateException.class);
+
+		application.startReview();
+		assertThatThrownBy(() -> application.decide(ApplicationStatus.SCREENED_OUT, NOV_7))
+				.isInstanceOf(IllegalArgumentException.class);
+		assertThat(application.getStatus()).isEqualTo(ApplicationStatus.UNDER_REVIEW);
+		assertThat(application.getDecidedAt()).isNull();
+	}
 }
