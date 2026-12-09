@@ -7,6 +7,7 @@ import java.util.Optional;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.domain.Specification;
@@ -14,6 +15,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
+import jakarta.persistence.LockModeType;
 
 import com.sysc4806.gradadmissions.model.Application;
 import com.sysc4806.gradadmissions.model.ApplicationStatus;
@@ -40,4 +42,11 @@ public interface ApplicationRepository extends JpaRepository<Application, Long>,
 	@Modifying
 	@Query("update Application a set a.decisionNotifiedAt = :notifiedAt where a.id = :id")
 	int markDecisionNotified(@Param("id") Long id, @Param("notifiedAt") LocalDateTime notifiedAt);
+
+	/**
+	 * The application with its row locked until the transaction ends, so admin changes to one
+	 * application (routing, screening, deciding) run one at a time and each sees the last one's result.
+	 */
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	Optional<Application> findWithLockById(Long id);
 }

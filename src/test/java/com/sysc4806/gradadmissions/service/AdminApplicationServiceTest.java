@@ -326,4 +326,20 @@ class AdminApplicationServiceTest {
                 .isInstanceOf(IllegalStateException.class);
         assertThat(reload(id).getStatus()).isEqualTo(ApplicationStatus.SUBMITTED);
     }
+
+    /** What the second of two concurrent admins sees, once the row lock lets it through. */
+    @Test
+    void aDecidedApplicationCannotBeDecidedAgainOrRoutedToMoreProfessors() {
+        Long id = application("Ada", NOV_7).getId();
+        service.route(id, List.of(alice.getId()), ROUTED);
+        service.decide(id, ApplicationStatus.ADMITTED, ROUTED.plusDays(3));
+        Long brian = professor("Brian Okonkwo").getId();
+
+        assertThatThrownBy(() -> service.decide(id, ApplicationStatus.REJECTED, ROUTED.plusDays(4)))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> service.route(id, List.of(brian), ROUTED.plusDays(4)))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(reload(id).getStatus()).isEqualTo(ApplicationStatus.ADMITTED);
+        assertThat(service.evaluationsFor(id)).hasSize(1);
+    }
 }

@@ -138,8 +138,10 @@ public class AdminApplicationService {
         return application;
     }
 
+    /** Locks the application so concurrent admin changes to it can't both succeed. */
     private Application submittedApplication(Long id) {
-        return findSubmittedApplication(id)
+        return applications.findWithLockById(id)
+                .filter(application -> application.getStatus() != ApplicationStatus.DRAFT)
                 .orElseThrow(() -> new IllegalArgumentException("Unknown application"));
     }
 }

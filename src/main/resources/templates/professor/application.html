@@ -55,7 +55,10 @@
         </dl>
     </section>
 
-    <section th:unless="${evaluation.submitted}" class="admin-action">
+    <p class="muted" th:if="${!evaluation.submitted and !evaluation.assessable}">
+        This application has been decided, so it no longer takes assessments.</p>
+
+    <section th:if="${evaluation.assessable}" class="admin-action">
         <h2>Your assessment</h2>
         <p class="notice notice-error" th:if="${evaluation.isOverdue(today)}"
            th:text="'The evaluation deadline (' + ${#temporals.format(app.cycle.evaluationDeadline, 'yyyy-MM-dd')} + ') has passed, so this assessment can no longer be submitted.'">The evaluation deadline has passed.</p>

@@ -189,6 +189,19 @@ class ProfessorApplicationControllerTest {
     }
 
     @Test
+    void aDecidedApplicationHasNoAssessmentForm() throws Exception {
+        Evaluation evaluation = evaluation();
+        evaluation.getApplication().startReview();
+        evaluation.getApplication().decide(ApplicationStatus.ADMITTED, NOV_20);
+        when(service.findAssigned(5L, 7L)).thenReturn(Optional.of(evaluation));
+
+        mockMvc.perform(get("/professor/applications/5"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("no longer takes assessments")))
+                .andExpect(content().string(not(containsString("/assessment"))));
+    }
+
+    @Test
     void aSubmittedAssessmentIsReadOnlyWithNoForm() throws Exception {
         Evaluation evaluation = evaluation();
         evaluation.submitAssessment(Recommendation.RECOMMEND_WITH_FUNDING, "Strong candidate.", NOV_20.plusDays(1));
