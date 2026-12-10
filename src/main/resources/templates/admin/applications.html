@@ -33,6 +33,7 @@
             <input id="submittedTo" name="submittedTo" type="date" th:value="${submittedTo}">
             <button type="submit">Apply filters</button>
             <a th:href="@{/admin/applications}">Clear filters</a>
+            <button type="submit" th:formaction="@{/admin/applications/export}">Export CSV</button>
         </p>
     </form>
     <p class="lead" th:text="${#lists.size(applications)} + ' application(s), newest first.'">2 application(s), newest first.</p>

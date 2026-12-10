@@ -1,5 +1,6 @@
 package com.sysc4806.gradadmissions.web;
 
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.time.LocalDate;
 import java.util.Arrays;
@@ -9,7 +10,11 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -48,12 +53,7 @@ public class AdminController {
                        @RequestParam(required = false) ApplicationStatus status,
                        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate submittedFrom,
                        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate submittedTo, Model model) {
-        try {
-            model.addAttribute("applications", service.submittedApplications(
-                    fieldId, professorId, status, submittedFrom, submittedTo));
-        } catch (IllegalArgumentException e) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
-        }
+        model.addAttribute("applications", filtered(fieldId, professorId, status, submittedFrom, submittedTo));
         model.addAttribute("fields", service.researchFields());
         model.addAttribute("professors", service.allProfessors());
         model.addAttribute("statuses", Arrays.stream(ApplicationStatus.values())
@@ -65,6 +65,30 @@ public class AdminController {
         model.addAttribute("submittedTo", submittedTo);
         model.addAttribute("notificationStatus", notifications.status());
         return "admin/applications";
+    }
+
+    /** The list with the same filters, as a CSV download. */
+    @GetMapping(value = "/export", produces = "text/csv")
+    public ResponseEntity<String> export(@RequestParam(required = false) Long fieldId,
+                                         @RequestParam(required = false) Long professorId,
+                                         @RequestParam(required = false) ApplicationStatus status,
+                                         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate submittedFrom,
+                                         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate submittedTo) {
+        String csv = ApplicationCsv.write(filtered(fieldId, professorId, status, submittedFrom, submittedTo));
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
+                        .filename("applications-" + LocalDate.now() + ".csv").build().toString())
+                .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
+                .body(csv);
+    }
+
+    private List<Application> filtered(Long fieldId, Long professorId, ApplicationStatus status,
+                                       LocalDate submittedFrom, LocalDate submittedTo) {
+        try {
+            return service.submittedApplications(fieldId, professorId, status, submittedFrom, submittedTo);
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+        }
     }
 
     @GetMapping("/{id}")
