@@ -47,7 +47,7 @@ final class ApplicationCsv {
     /** Quotes a value when needed, and stops a spreadsheet from running one that looks like a formula. */
     static String cell(String value) {
         if (value == null || value.isEmpty()) return "";
-        if ("=+-@".indexOf(value.charAt(0)) >= 0) value = "'" + value;
+        if ("=+-@\t\r".indexOf(value.charAt(0)) >= 0) value = "'" + value;
         return value.matches("(?s).*[\",\r\n].*") ? '"' + value.replace("\"", "\"\"") + '"' : value;
     }
 }
