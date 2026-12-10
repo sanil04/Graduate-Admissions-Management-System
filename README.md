@@ -29,9 +29,11 @@ SYSC 4806 term project (topic 7). A Spring MVC web app for graduate admissions:
 
 ## Current status
 
-_Mirrors the Kanban. Last updated at the end of Sprint 2 (Milestone 2, Nov 26)._
+_Milestone 3 preparation, updated Dec 9. The remaining work is tracked in #71 and #75._
 
-The full review loop works end to end in production, behind a login (see [Demo logins](#demo-logins)): **an applicant applies with documents (or saves a draft), the admin filters, screens and routes the application, each professor is emailed, opens it and submits an assessment, and the admin sees the recommendations.** Each role sees only its own section. Still to come in Sprint 3: the admin's final decision, deadlines and the applicant status page.
+The application now supports the complete admissions workflow: an applicant registers, saves a draft with documents and submits it; the admin filters and routes it; professors receive notification emails and submit assessments; the admin compares the assessments and admits or rejects the applicant; and the applicant sees the decision on their status page. The admin can also screen out an application before routing it. Email delivery requires SMTP configuration; the admin page reports whether a send succeeded, failed or was skipped.
+
+Application and evaluation deadlines are enforced on the server. Submitted documents and submitted assessments are read-only, and each role sees only its own section. Admins can export their filtered application list as CSV. The final scope is this workflow, role access, documents, deadlines, notifications, CSV export and the automated checks. Follow the [Milestone 3 demo runbook](docs/milestone-3-demo.md) to rehearse it locally.
 
 ### What you can do on the live site
 
@@ -40,12 +42,14 @@ The full review loop works end to end in production, behind a login (see [Demo l
 | `/` | Everyone | Home page: **Log in** and **Create an account** cards, or once logged in, a link to your section |
 | `/register` | Everyone | Applicants create an account: name, email (unique across all accounts) and password. Then they log in |
 | `/login` | Everyone | Log in with email and password. The nav shows who is logged in and a **Log out** button |
+| `/applicant` | Applicant | Your active-cycle application, documents and current status, including the final decision. Drafts link back to the form and document upload |
 | `/professor/profiles` | Professor | List of professors; open one to view it. On your own profile, **Edit profile** changes your name, email and research fields |
 | `/professor/applications` | Professor | Applications routed to you; open one to read it, download its documents and submit your assessment |
 | `/apply` | Applicant | Application form for the logged-in applicant: personal info (name and email filled in from the account; the email can't be changed), a research field, and 1-3 professors (the list is filtered by the chosen field). **Save draft** keeps it to finish later; one application per cycle |
-| `/apply/{id}/documents` | Applicant | Upload your CV, diploma and grade audit (PDF, up to 5 MB each) |
+| `/apply/{id}/documents` | Applicant | Upload or replace your CV, diploma and grade audit while the application is a draft and the application deadline is open (PDF, up to 5 MB each). After submission, view and download the files |
 | `/apply/confirmation/{id}` | Applicant | Confirmation shown after submitting. Only your own application; anyone else's gives 403 |
-| `/admin/applications` | Admin | Submitted applications, newest first, filterable by field, professor, status and date. Open one to read it and its documents, route it to professors or screen it out, and see each professor's assessment |
+| `/admin/applications` | Admin | Submitted applications, newest first, filterable by field, professor, status and date. Open one to read its documents, route it, screen it out, compare assessments, and admit or reject it |
+| `/admin/applications/export` | Admin | Download a CSV of applications matching the same filters as the list |
 | `/admin/professors/new` | Admin | Create a professor account with a temporary password |
 
 Seeded data (created on startup if missing): research fields AI, Software Engineering, Networks and Security; an admin; professors Alice Chen, Brian Okonkwo and Carla Rossi; a demo applicant; and the active "Fall 2027" admission cycle (applications accepted until 2027-01-15).
@@ -103,12 +107,12 @@ Visitors who aren't logged in are sent to `/login`, then back to the page they a
 | #43 | At least one research field on a professor profile | Done |
 | #44 | Protected document downloads | Done |
 | #45 | Drafts and one application per cycle | Done |
-| #46 | End-to-end test: apply, route, evaluate, see the recommendation | In review (#65) |
+| #46 | End-to-end test: apply, route, evaluate, see the recommendation | Done (#65) |
 | #49 | Email professors behind a circuit breaker | Done |
 | #47 | Weekly scrum | Ongoing |
 | #48 | Prepare the Milestone 2 demo | In progress |
 
-**Tests:** 254, all run by `./mvnw clean package` and by CI on every pull request: repository tests (`@DataJpaTest`), service tests, controller tests (`@WebMvcTest`), and full-application tests (`@SpringBootTest`) that use the real seeded data, including the end-to-end test (#14), real logins with the seeded accounts, and a per-role access check of every section (#33).
+**Tests:** `./mvnw clean verify` runs the complete suite and builds the runnable JAR. CI runs the same verification on every pull request. The suite includes repository, service and controller tests, real login and role-access checks, application-flow tests, and embedded-server checks for upload limits and error pages. The full registration-to-decision-email test for #71 is in PR #90. Maven and the [CI logs](https://github.com/sanil04/Graduate-Admissions-Management-System/actions) report the current test count.
 
 ## Sprint plan
 
@@ -144,19 +148,23 @@ Also done: emailing professors when an application is routed to them, behind a c
 
 Goal: the product is complete. The admin compares the professors' assessments and makes the final decision, deadlines are enforced, and the applicant can follow their application to the decision. No links to unbuilt features.
 
-| Issue | Feature | Who |
-|---|---|---|
-| #67 | Admin sees the assessments side by side and admits or rejects | Ahmed |
-| #68 | Enforce the evaluation deadline and show both deadlines | Alexander |
-| #69 | Applicant status page: application, documents and decision | Qurb E |
-| #70 | Fixes from Sprint 2 reviews | Sanil |
-| #71 | End-to-end test: register, apply, route, assess, decide | Sanidhya |
-| #72 | Final UI pass: no dangling links or placeholder text | Sanidhya |
-| #73, #74 | Weekly scrums (Dec 3, Dec 10) | Everyone |
-| #75 | Prepare the final demo and README | Everyone |
-| #79 | Email applicants when they are screened out, admitted or rejected | Sanil |
+| Issue | Feature | Who | Status on Dec 9 |
+|---|---|---|---|
+| #67 | Admin sees the assessments side by side and admits or rejects | Ahmed | Done (#78, follow-ups in #86) |
+| #68 | Enforce the evaluation deadline and show both deadlines | Alexander | Done (#77) |
+| #69 | Applicant status page: application, documents and decision | Qurb E | Done (#84) |
+| #70 | Fixes from Sprint 2 reviews | Sanil | Done (#83) |
+| #71 | End-to-end test: register, apply, route, assess, decide | Sanidhya | In review (#90) |
+| #72 | Final UI pass: no dangling links or placeholder text | Sanidhya | Done (#85) |
+| #73, #74 | Weekly scrums (Dec 3, Dec 10) | Everyone | Open; members post their own updates |
+| #75 | Prepare the final demo and README | Everyone | Documentation prepared; team rehearsal and deployment evidence remain |
+| #79 | Email applicants when they are screened out, admitted or rejected | Sanil | Done (#82) |
+| #80 | Production SMTP configuration instructions | Sanil | Done (#81) |
+| #87 | Export the filtered application list as CSV | Ahmed | Done (#88); tab/CR guard follow-up in #89 |
 
 New fields: the decision date on `Application` (#67) and when the applicant was emailed the decision (#79), added to the UML and schema in the same PRs.
+
+The [demo runbook](docs/milestone-3-demo.md) covers registration, PDF upload, filtering, routing, both notification emails, assessment, the admin decision and the applicant status page. The final checklist in #75 also requires each member's deployment evidence. A green test run does not establish that deployment-frequency requirement.
 
 ---
 
@@ -196,6 +204,8 @@ classDiagram
         LocalDate applicationDeadline
         LocalDate evaluationDeadline
         Boolean active
+        isApplicationOpenOn(LocalDate) boolean
+        isEvaluationOpenOn(LocalDate) boolean
     }
 
     class Application {
@@ -210,6 +220,8 @@ classDiagram
         screenOut()
         decide(ApplicationStatus, LocalDateTime)
         isDocumentsEditable() boolean
+        isDecided() boolean
+        markDecisionNotified(LocalDateTime)
     }
 
     class PersonalInfo {
@@ -247,6 +259,8 @@ classDiagram
         LocalDateTime notifiedAt
         long version
         isSubmitted() boolean
+        isAssessable() boolean
+        isOverdue(LocalDate) boolean
         submitAssessment(Recommendation, String, LocalDateTime)
         markNotified(LocalDateTime)
     }
@@ -290,10 +304,12 @@ classDiagram
 - A draft can be missing its desired field and professors. `submit()` requires a `DRAFT` with a desired field and at least one professor, and accepts submissions through the cycle's deadline date.
 - `PersonalInfo` is embedded, so its fields are columns in the `application` table rather than a separate table.
 - `startReview()` (the admin routes it to professors) needs `SUBMITTED` or `UNDER_REVIEW`: an application under review can be routed to more professors. `screenOut()` needs `SUBMITTED`, so an application already sent to professors can't be screened out.
+- `decide()` accepts `ADMITTED` or `REJECTED` only from `UNDER_REVIEW` and records `decidedAt`. Successful decision emails record `decisionNotifiedAt`. Admin changes lock the application row so concurrent routing, screening and decisions cannot overwrite each other.
 
 **Rules enforced in `Evaluation`:**
 - One evaluation per (application, professor) pair, enforced by a unique constraint, so an application can't be routed to the same professor twice.
 - `recommendation` is null until the professor submits. `submitAssessment()` needs a recommendation, accepts optional comments (at most 2000 characters, blank stored as null), and can run only once.
+- Assessments are rejected after the evaluation deadline or an admin's final decision. `version` provides optimistic locking when two requests try to submit the same assessment; notification updates change only their timestamp.
 
 **Status flow.** Only the admin changes an application's status:
 
@@ -428,11 +444,11 @@ _Presentation topic 6 (Circuit Breaker Pattern), built in #49._
 
 After the admin routes an application, `NotificationService` emails each professor a link to their assigned applications. After the admin screens out, admits or rejects an application, it emails the applicant the outcome with a link to their page (#79). Screened out and rejected applicants get the same wording, and the email never names the professors or quotes their assessments. Each send goes through a Resilience4j `CircuitBreaker` ([`NotificationConfig`](src/main/java/com/sysc4806/gradadmissions/config/NotificationConfig.java)):
 
-- **CLOSED:** emails are sent. **OPEN:** once at least half of the last 5 sends (3 or more) failed, sends are skipped for 60 s. **HALF_OPEN:** then one trial send closes or reopens it.
-- Emails go out after the routing or decision commits and failures are never thrown, so routing and decisions always stand. Unsent emails leave `notified_at` / `decision_notified_at` empty ("Not sent" / "applicant not emailed" on the admin page). SMTP timeouts are 3 s.
+- **CLOSED:** sends are recorded in a rolling window of 5 calls. Once at least 3 calls have been recorded, a failure rate of 50% or higher opens the breaker for 60 s. **OPEN:** sends are skipped. The first send after the wait moves it to **HALF_OPEN**, where one trial closes or reopens it.
+- Emails go out after routing or the decision commits. SMTP failures are caught, so they do not undo the saved assignment or decision. Unsent emails leave `notified_at` / `decision_notified_at` empty ("Not sent" / "applicant not emailed" on the admin page). Connection, read and write timeouts are each 3 s.
 - The breaker state is shown on **Admin → Applications**. We use Resilience4j's core library because Hystrix is in maintenance mode and doesn't support Spring Boot 3+.
 - With no `SPRING_MAIL_HOST` set, emails are only logged. Pointing it at a server that doesn't answer is an easy way to demo the breaker opening.
-- In production (#80), emails are sent through a project-only Gmail account over SMTP (`smtp.gmail.com:587`, STARTTLS) with a Gmail app password. The settings are App Service app settings, listed at the top of [`application-prod.properties`](src/main/resources/application-prod.properties); the credentials are never committed. Gmail allows about 500 emails a day.
+- For production (#80), configure a project-only Gmail account over SMTP (`smtp.gmail.com:587`, STARTTLS) with a Gmail app password. The settings belong in App Service app settings and are listed at the top of [`application-prod.properties`](src/main/resources/application-prod.properties); credentials are never committed. Confirm delivery with the account owner before recording the deployed email flow.
 
 ## Application document uploads
 
