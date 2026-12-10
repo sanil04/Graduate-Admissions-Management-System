@@ -444,6 +444,8 @@ class AdminControllerTest {
     void exportedCellsCannotRunAsSpreadsheetFormulas() {
         assertThat(ApplicationCsv.cell("=HYPERLINK(\"x\")")).isEqualTo("\"'=HYPERLINK(\"\"x\"\")\"");
         assertThat(ApplicationCsv.cell("@SUM(A1)")).isEqualTo("'@SUM(A1)");
+        assertThat(ApplicationCsv.cell("\t=1+1")).isEqualTo("'\t=1+1");
+        assertThat(ApplicationCsv.cell("\r=1+1")).isEqualTo("\"'\r=1+1\"");
         assertThat(ApplicationCsv.cell("Ada")).isEqualTo("Ada");
     }
 
